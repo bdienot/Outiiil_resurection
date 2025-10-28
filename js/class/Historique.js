@@ -539,7 +539,7 @@ class Historique
             }
             
             // Ligne du tableau
-            html += `<tr class="ligne-historique" data-type="${entree.type}" style="
+            html += `<tr class="ligne-historique" data-type="${entree.type}" data-cible="${entree.cible || ''}" data-alliance="${entree.alliance || ''}" style="
                 border-bottom: 1px solid ${couleurs.bordure};
                 transition: background-color 0.2s;
                 background: ${couleurs.fond};
@@ -683,7 +683,7 @@ class Historique
                 <span style="color: #6c757d;">TDC d'origine: ${numeral(tdcOrigine).format('0,0')} cm²</span> | 
                 <span style="color: ${difference >= 0 ? '#28a745' : '#dc3545'};">Évolution: ${difference >= 0 ? '+' : ''}${numeral(difference).format('0,0')} cm²</span>
             </div>
-            <div id="graphique-evolution-tdc" style="height: 300px; width: 100%;"></div>
+            <div id="graphique-evolution-tdc" style="height: 500px; width: 100%;"></div>
         </div>`;
     }
 
@@ -719,6 +719,41 @@ class Historique
         // Maintenant trier par date (plus ancien en premier pour le graphique)
         const entreesPourGraphique = [...entrees].sort((a, b) => new Date(a.date) - new Date(b.date));
         
+        // Grouper les événements par timestamp (même jour/heure)
+        const evenementsGroupes = {};
+        entreesPourGraphique.forEach(entree => {
+            // Ne traiter que les événements qui changent le TDC
+            if (entree.type === "Butin" || entree.type === "Vol" || (entree.type === "Chasse" && entree.resultat === "réussie")) {
+                const timestamp = new Date(entree.date).getTime();
+                
+                if (!evenementsGroupes[timestamp]) {
+                    evenementsGroupes[timestamp] = {
+                        butin: 0,
+                        vol: 0,
+                        chasse: 0,
+                        entrees: []
+                    };
+                }
+                
+                switch(entree.type) {
+                    case "Butin":
+                        evenementsGroupes[timestamp].butin += entree.qte;
+                        evenementsGroupes[timestamp].entrees.push(entree);
+                        break;
+                    case "Vol":
+                        evenementsGroupes[timestamp].vol += entree.qte;
+                        evenementsGroupes[timestamp].entrees.push(entree);
+                        break;
+                    case "Chasse":
+                        if (entree.resultat === "réussie") {
+                            evenementsGroupes[timestamp].chasse += entree.qte;
+                            evenementsGroupes[timestamp].entrees.push(entree);
+                        }
+                        break;
+                }
+            }
+        });
+        
         let soldeActuel = tdcOrigine;
         const solde = [];
         const butin = [];
@@ -728,45 +763,78 @@ class Historique
         // Ajouter le point de départ (TDC d'origine)
         if (entreesPourGraphique.length > 0) {
             const premiereDate = new Date(entreesPourGraphique[0].date).getTime();
-            solde.push([premiereDate, tdcOrigine]);
+            // Utiliser un timestamp légèrement antérieur pour éviter les doublons
+            const pointDepart = premiereDate - 60000; // 1 minute avant
+            solde.push([pointDepart, tdcOrigine]);
         }
         
-        entreesPourGraphique.forEach(entree => {
-            const timestamp = new Date(entree.date).getTime();
+        // Traiter les événements groupés
+        Object.keys(evenementsGroupes).sort((a, b) => parseInt(a) - parseInt(b)).forEach(timestamp => {
+            const groupe = evenementsGroupes[timestamp];
+            const timestampNum = parseInt(timestamp);
+            const date = new Date(timestampNum).toLocaleString();
             
-            switch(entree.type) {
-                case "Butin":
-                    soldeActuel += entree.qte;
-                    butin.push({
-                        x: timestamp,
-                        y: soldeActuel,
-                        entree: entree,
-                        type: 'butin'
-                    });
-                    solde.push([timestamp, soldeActuel]);
-                    break;
-                case "Vol":
-                    soldeActuel -= entree.qte;
-                    vol.push({
-                        x: timestamp,
-                        y: soldeActuel,
-                        entree: entree,
-                        type: 'vol'
-                    });
-                    solde.push([timestamp, soldeActuel]);
-                    break;
-                case "Chasse réussie":
-                    soldeActuel += entree.qte;
-                    chasse.push({
-                        x: timestamp,
-                        y: soldeActuel,
-                        entree: entree,
-                        type: 'chasse'
-                    });
-                    solde.push([timestamp, soldeActuel]);
-                    break;
+            
+            // Traiter chaque type d'événement individuellement pour mettre à jour le solde
+            if (groupe.butin > 0) {
+                soldeActuel += groupe.butin;
+                butin.push({
+                    x: timestampNum,
+                    y: soldeActuel,
+                    qte: groupe.butin,
+                    type: 'butin',
+                    entree: {
+                        type: 'Butin',
+                        qte: groupe.butin,
+                        cible: groupe.entrees.find(e => e.type === 'Butin')?.cible || 'N/A',
+                        alliance: groupe.entrees.find(e => e.type === 'Butin')?.alliance || null,
+                        lieu: groupe.entrees.find(e => e.type === 'Butin')?.lieu || null,
+                        details: groupe.entrees.filter(e => e.type === 'Butin').map(e => e.details).join(' | ')
+                    }
+                });
+                solde.push([timestampNum, soldeActuel]);
+            }
+            
+            if (groupe.vol > 0) {
+                soldeActuel -= groupe.vol;
+                vol.push({
+                    x: timestampNum,
+                    y: soldeActuel,
+                    qte: groupe.vol,
+                    type: 'vol',
+                    entree: {
+                        type: 'Vol',
+                        qte: groupe.vol,
+                        cible: groupe.entrees.find(e => e.type === 'Vol')?.cible || 'N/A',
+                        alliance: groupe.entrees.find(e => e.type === 'Vol')?.alliance || null,
+                        lieu: groupe.entrees.find(e => e.type === 'Vol')?.lieu || null,
+                        details: groupe.entrees.filter(e => e.type === 'Vol').map(e => e.details).join(' | ')
+                    }
+                });
+                solde.push([timestampNum, soldeActuel]);
+            }
+            
+            if (groupe.chasse > 0) {
+                soldeActuel += groupe.chasse;
+                chasse.push({
+                    x: timestampNum,
+                    y: soldeActuel,
+                    qte: groupe.chasse,
+                    type: 'chasse',
+                    entree: {
+                        type: 'Chasse réussie',
+                        qte: groupe.chasse,
+                        cible: groupe.entrees.find(e => e.type === 'Chasse réussie')?.cible || 'N/A',
+                        alliance: groupe.entrees.find(e => e.type === 'Chasse réussie')?.alliance || null,
+                        lieu: groupe.entrees.find(e => e.type === 'Chasse réussie')?.lieu || null,
+                        details: groupe.entrees.filter(e => e.type === 'Chasse réussie').map(e => e.details).join(' | ')
+                    }
+                });
+                solde.push([timestampNum, soldeActuel]);
             }
         });
+        
+        
         
         return { 
             solde, 
@@ -814,9 +882,23 @@ class Historique
     creerFiltres(entrees, couleurs)
     {
         // Compter les événements par type
-        const compteurs = {};
+        const compteursType = {};
+        const compteursCible = {};
+        const compteursAlliance = {};
+        
         entrees.forEach(entree => {
-            compteurs[entree.type] = (compteurs[entree.type] || 0) + 1;
+            // Compter par type
+            compteursType[entree.type] = (compteursType[entree.type] || 0) + 1;
+            
+            // Compter par cible
+            if (entree.cible) {
+                compteursCible[entree.cible] = (compteursCible[entree.cible] || 0) + 1;
+            }
+            
+            // Compter par alliance
+            if (entree.alliance) {
+                compteursAlliance[entree.alliance] = (compteursAlliance[entree.alliance] || 0) + 1;
+            }
         });
         
         const types = ["Tous", "Butin", "Vol", "Attaque", "Rébellion", "Chasse", "Invasion"];
@@ -831,33 +913,91 @@ class Historique
         };
         
         let html = `<div style="margin-bottom: 10px; padding: 8px; background: ${couleurs.fond}; border: 1px solid ${couleurs.bordure}; border-radius: 4px;">
-            <div style="display: flex; flex-wrap: wrap; gap: 5px; align-items: center;">
-                <span style="font-size: 11px; font-weight: bold; margin-right: 10px; color: ${couleurs.texte};">Filtrer par type:</span>`;
+            <div style="display: flex; flex-wrap: wrap; gap: 15px; align-items: center;">
+                
+                <!-- Filtre par type -->
+                <div style="display: flex; align-items: center; gap: 5px;">
+                    <span style="font-size: 11px; font-weight: bold; color: ${couleurs.texte};">Type:</span>
+                    <select id="filtre-type" style="
+                        padding: 4px 8px;
+                        border: 1px solid ${couleurs.bordure};
+                        border-radius: 3px;
+                        font-size: 10px;
+                        background: ${couleurs.fond};
+                        color: ${couleurs.texte};
+                        cursor: pointer;
+                    ">`;
         
         types.forEach(type => {
-            const count = type === "Tous" ? entrees.length : (compteurs[type] || 0);
-            const couleur = couleursTypes[type];
-            
-            html += `<button class="filtre-btn" data-type="${type}" style="
-                background: ${couleur};
-                color: white;
-                border: none;
-                padding: 4px 8px;
-                border-radius: 3px;
-                font-size: 10px;
-                cursor: pointer;
-                opacity: 1;
-                transition: opacity 0.2s;
-            ">${type} (${count})</button>`;
+            const count = type === "Tous" ? entrees.length : (compteursType[type] || 0);
+            html += `<option value="${type}">${type} (${count})</option>`;
         });
         
-        html += `</div></div>`;
+        html += `</select></div>
+                
+                <!-- Filtre par cible -->
+                <div style="display: flex; align-items: center; gap: 5px;">
+                    <span style="font-size: 11px; font-weight: bold; color: ${couleurs.texte};">Cible:</span>
+                    <select id="filtre-cible" style="
+                        padding: 4px 8px;
+                        border: 1px solid ${couleurs.bordure};
+                        border-radius: 3px;
+                        font-size: 10px;
+                        background: ${couleurs.fond};
+                        color: ${couleurs.texte};
+                        cursor: pointer;
+                    ">
+                        <option value="Toutes">Toutes (${entrees.length})</option>`;
         
-        // Ajouter le CSS pour les filtres
-        html += `<style>
-            .filtre-btn:hover { opacity: 0.8 !important; }
-            .filtre-btn.inactive { opacity: 0.4 !important; }
-        </style>`;
+        // Trier les cibles par nombre d'événements (décroissant)
+        const ciblesTriees = Object.entries(compteursCible).sort((a, b) => b[1] - a[1]);
+        ciblesTriees.forEach(([cible, count]) => {
+            html += `<option value="${cible}">${cible} (${count})</option>`;
+        });
+        
+        html += `</select></div>
+                
+                <!-- Filtre par alliance -->
+                <div style="display: flex; align-items: center; gap: 5px;">
+                    <span style="font-size: 11px; font-weight: bold; color: ${couleurs.texte};">Alliance:</span>
+                    <select id="filtre-alliance" style="
+                        padding: 4px 8px;
+                        border: 1px solid ${couleurs.bordure};
+                        border-radius: 3px;
+                        font-size: 10px;
+                        background: ${couleurs.fond};
+                        color: ${couleurs.texte};
+                        cursor: pointer;
+                    ">
+                        <option value="Toutes">Toutes (${entrees.length})</option>`;
+        
+        // Trier les alliances par nombre d'événements (décroissant)
+        const alliancesTriees = Object.entries(compteursAlliance).sort((a, b) => b[1] - a[1]);
+        alliancesTriees.forEach(([alliance, count]) => {
+            html += `<option value="${alliance}">${alliance} (${count})</option>`;
+        });
+        
+        html += `</select></div>
+                
+                <!-- Bouton de réinitialisation -->
+                <div style="display: flex; align-items: center;">
+                    <button id="btn-reset-filtres" style="
+                        padding: 4px 12px;
+                        border: 1px solid ${couleurs.bordure};
+                        border-radius: 3px;
+                        font-size: 10px;
+                        background: #6c757d;
+                        color: white;
+                        cursor: pointer;
+                        transition: background-color 0.2s;
+                    " onmouseover="this.style.backgroundColor='#5a6268'" onmouseout="this.style.backgroundColor='#6c757d'">
+                        ↺ Réinitialiser
+                    </button>
+                </div>
+                
+            </div>
+        </div>`;
+        
         
         
         return html;
@@ -964,7 +1104,7 @@ class Historique
                 }
             }
         });
-        console.log("DETAILS",details);
+
         return details;
     }
 
@@ -1140,6 +1280,55 @@ class Historique
             }
             
             // Dégâts retirés des détails
+            
+            // Extraire les fourmis tuées par l'ennemi
+            const matchFourmisTuees = messageText.match(/et en tue\s+([\d\s]+)/);
+            if (matchFourmisTuees) {
+                detail.fourmisTuees = Utils.analyserNombre(matchFourmisTuees[1]);
+            }
+            
+            // Extraire les ennemis tués par nous
+            const matchEnnemisTues = messageText.match(/et tuez\s+([\d\s]+)\s+ennemies?/);
+            if (matchEnnemisTues) {
+                detail.ennemisTues = Utils.analyserNombre(matchEnnemisTues[1]);
+            }
+        }
+        
+        // 5b. CHASSE ÉCHOUÉE
+        else if (messageText.includes("Vos chasseuses sont mortes, l'expédition a échoué")) {
+            detail.type = "Chasse";
+            detail.resultat = "échouée";
+            detail.lieu = "Terrain de Chasse";
+            detail.cible = "";
+            detail.qte = 0; // Pas de terrain gagné
+            
+            // Extraire les troupes en attaque
+            const matchAttaque = messageText.match(/Troupes en attaque\s*:\s*([^.]+)/);
+            if (matchAttaque) {
+                detail.troupesAttaque = matchAttaque[1].trim();
+                detail.armeeAttaque = Utils.analyserArmee(matchAttaque[1]);
+            }
+            
+            // Extraire les troupes en défense
+            const matchDefense = messageText.match(/Troupes en défense\s*:\s*([^.]+)/);
+            if (matchDefense) {
+                detail.troupesDefense = matchDefense[1].trim();
+                detail.armeeDefense = Utils.analyserArmee(matchDefense[1]);
+            }
+            
+            // Extraire les dégâts infligés par nous
+            const matchDegatsNous = messageText.match(/Vous infligez\s+([\d\s]+)\s+\(\+\s+([\d\s]+)\)\s+dégâts/);
+            if (matchDegatsNous) {
+                detail.degatsNous = Utils.analyserNombre(matchDegatsNous[1]);
+                detail.degatsNousBonus = Utils.analyserNombre(matchDegatsNous[2]);
+            }
+            
+            // Extraire les dégâts infligés par l'ennemi
+            const matchDegatsEnnemi = messageText.match(/L'ennemie?\s+inflige\s+([\d\s]+)\s+\(\+\s+([\d\s]+)\)\s+dégâts/);
+            if (matchDegatsEnnemi) {
+                detail.degatsEnnemi = Utils.analyserNombre(matchDegatsEnnemi[1]);
+                detail.degatsEnnemiBonus = Utils.analyserNombre(matchDegatsEnnemi[2]);
+            }
             
             // Extraire les fourmis tuées par l'ennemi
             const matchFourmisTuees = messageText.match(/et en tue\s+([\d\s]+)/);
@@ -1336,27 +1525,63 @@ class Historique
      */
     initialiserFiltres()
     {
-        const filtres = document.querySelectorAll('.filtre-btn');
+        const filtreType = document.getElementById('filtre-type');
+        const filtreCible = document.getElementById('filtre-cible');
+        const filtreAlliance = document.getElementById('filtre-alliance');
         const lignes = document.querySelectorAll('.ligne-historique');
         
-        filtres.forEach(filtre => {
-            filtre.addEventListener('click', function() {
-                const type = this.dataset.type;
+        // Fonction pour appliquer tous les filtres
+        function appliquerFiltres() {
+            const typeSelectionne = filtreType.value;
+            const cibleSelectionnee = filtreCible.value;
+            const allianceSelectionnee = filtreAlliance.value;
+            
+            lignes.forEach(ligne => {
+                let visible = true;
                 
-                // Mettre à jour l'état des filtres
-                filtres.forEach(f => f.classList.remove('inactive'));
-                this.classList.add('inactive');
+                // Filtre par type
+                if (typeSelectionne !== 'Tous' && ligne.dataset.type !== typeSelectionne) {
+                    visible = false;
+                }
                 
-                // Filtrer les lignes du tableau
-                lignes.forEach(ligne => {
-                    if (type === 'Tous' || ligne.dataset.type === type) {
-                        ligne.style.display = '';
-                    } else {
-                        ligne.style.display = 'none';
-                    }
-                });
+                // Filtre par cible
+                if (cibleSelectionnee !== 'Toutes' && ligne.dataset.cible !== cibleSelectionnee) {
+                    visible = false;
+                }
+                
+                // Filtre par alliance
+                if (allianceSelectionnee !== 'Toutes' && ligne.dataset.alliance !== allianceSelectionnee) {
+                    visible = false;
+                }
+                
+                ligne.style.display = visible ? '' : 'none';
             });
-        });
+        }
+        
+        // Ajouter les événements de changement
+        if (filtreType) {
+            filtreType.addEventListener('change', appliquerFiltres);
+        }
+        if (filtreCible) {
+            filtreCible.addEventListener('change', appliquerFiltres);
+        }
+        if (filtreAlliance) {
+            filtreAlliance.addEventListener('change', appliquerFiltres);
+        }
+        
+        // Bouton de réinitialisation
+        const btnReset = document.getElementById('btn-reset-filtres');
+        if (btnReset) {
+            btnReset.addEventListener('click', function() {
+                // Remettre tous les filtres à "Tous/Toutes"
+                if (filtreType) filtreType.value = 'Tous';
+                if (filtreCible) filtreCible.value = 'Toutes';
+                if (filtreAlliance) filtreAlliance.value = 'Toutes';
+                
+                // Appliquer les filtres (afficher toutes les lignes)
+                appliquerFiltres();
+            });
+        }
         
         // Créer le graphique si les données sont disponibles
         this.creerGraphique();
@@ -1375,6 +1600,15 @@ class Historique
 
         const donneesGraphique = this._donneesGraphique;
         const couleurs = this._couleursGraphique;
+        
+        // Convertir les données de solde au format Highcharts
+        const soldeFormate = donneesGraphique.solde.map(point => ({x: point[0], y: point[1]}));
+        
+        // Calculer l'échelle Y basée sur les données réelles
+        const valeursY = soldeFormate.map(point => point.y);
+        const minY = Math.min(...valeursY);
+        const maxY = Math.max(...valeursY);
+        const marge = (maxY - minY) * 0.05; // 5% de marge pour plus de précision
 
         if (typeof Highcharts === 'undefined') {
             console.warn("Highcharts n'est pas disponible pour créer le graphique");
@@ -1387,7 +1621,7 @@ class Historique
                     renderTo: 'graphique-evolution-tdc',
                     type: 'spline',
                     backgroundColor: 'transparent',
-                    height: 300
+                    height: 500
                 },
                 title: { text: '' },
                 credits: { enabled: false },
@@ -1415,7 +1649,12 @@ class Historique
                         formatter: function() {
                             return numeral(this.value).format('0.0a');
                         }
-                    }
+                    },
+                    min: minY - marge,
+                    max: maxY + marge,
+                    startOnTick: false,
+                    endOnTick: false,
+                    tickInterval: (maxY - minY) / 20 // 20 ticks pour plus de détails
                 },
                 tooltip: {
                     crosshairs: [true],
@@ -1457,8 +1696,8 @@ class Historique
                     spline: {
                         marker: { 
                             enabled: true, 
-                            radius: 3,
-                            lineWidth: 1
+                            radius: 4,
+                            lineWidth: 2
                         },
                         lineWidth: 2,
                         states: {
@@ -1476,9 +1715,14 @@ class Historique
                 },
                 series: [{
                     name: 'Évolution TDC',
-                    data: donneesGraphique.solde,
+                    type: 'line',
+                    data: soldeFormate,
                     color: '#007bff',
-                    zIndex: 1
+                    zIndex: 1,
+                    // Forcer l'affichage de tous les points
+                    step: false,
+                    // Désactiver le lissage
+                    smooth: false
                 }, {
                     name: 'Butin',
                     type: 'scatter',
