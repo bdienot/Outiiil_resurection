@@ -39,7 +39,8 @@ class Historique
             success: (page) => {
                 const chaine = [];
 
-                $(page).find('#table_liste_conversations tr[data-type="Combats"], #table_liste_conversations tr[data-type="Chasses"]').find('.td_objet').each((idx, ligne) => {
+                // Récupérer tous les types de messages qui pourraient contenir des événements TDC
+                $(page).find('#table_liste_conversations tr[data-type="Combats"], #table_liste_conversations tr[data-type="Chasses"], #table_liste_conversations tr[data-type="Défense"], #table_liste_conversations tr[data-type="Guerre"]').find('.td_objet').each((idx, ligne) => {
                     // ID MESSAGE
                     const msg_id = 'id_' + $(ligne).parent().attr('id').replace("conversation_", "");
                     
@@ -465,6 +466,9 @@ class Historique
         // Graphique d'évolution du TDC
         html += this.creerGraphiqueEvolution(entreesTriees, couleurs);
         
+        // Statistiques résumées
+        html += this.creerStatistiquesResumees(entreesTriees, couleurs);
+        
         // Créer les filtres par type
         html += this.creerFiltres(entreesTriees, couleurs);
         
@@ -507,26 +511,26 @@ class Historique
                     couleurTexte = "#dc3545"; // Rouge pour perte
                     affichageQte = entree.qte.toLocaleString() + " cm²";
                     break;
-                case "Attaque réussie":
-                    couleurTexte = "#007bff"; // Bleu pour succès
-                    affichageQte = "✓";
+                case "Attaque":
+                    couleurTexte = "#007bff"; // Bleu pour attaque
+                    affichageQte = entree.resultat === "réussie" ? "✓" : "✗";
                     affichageLieu = entree.lieu || "";
                     break;
-                case "Attaque échouée":
-                    couleurTexte = "#dc3545"; // Rouge pour échec
-                    affichageQte = "✗";
-                    affichageLieu = entree.lieu || "";
-                    break;
-                case "Rébellion réussie":
+                case "Rébellion":
                     couleurTexte = "#6f42c1"; // Violet pour rébellion
                     affichageQte = "✓";
                     break;
-                case "Chasse réussie":
+                case "Chasse":
                     couleurTexte = "#20c997"; // Vert turquoise pour chasse
                     affichageQte = entree.qte.toLocaleString() + " cm²";
                     if (entree.expeditions) {
                         affichageQte += ` (${entree.expeditions} exp.)`;
                     }
+                    affichageLieu = entree.lieu || "";
+                    break;
+                case "Invasion":
+                    couleurTexte = "rgb(234, 7, 255)"; // violet pour invasion
+                    affichageQte = entree.resultat === "repoussée" ? "✓" : "✗";
                     affichageLieu = entree.lieu || "";
                     break;
                 default:
@@ -541,16 +545,17 @@ class Historique
                 background: ${couleurs.fond};
             " onmouseover="this.style.backgroundColor='${couleurs.alternance}'" onmouseout="this.style.backgroundColor='${couleurs.fond}'">`;
             
-            // Type (avec date au-dessus)
+            // Type (avec date au-dessus et résultat en dessous)
             html += `<td style="padding: 8px; font-size: 11px;">
                 <div style="font-size: 9px; color: #6c757d; margin-bottom: 2px;">${Utils.formaterDateFrancaise(entree.date)}</div>
                 <strong style="color: ${couleurTexte};">${entree.type}</strong>
+                ${entree.resultat && entree.type !== "Butin" && entree.type !== "Vol" ? `<br/><span style="font-size: 9px; color: ${couleurTexte}; font-weight: normal;">${entree.resultat}</span>` : ''}
             </td>`;
             
             // Cible (avec alliance en dessous)
             html += `<td style="padding: 8px; font-size: 11px; font-weight: bold; color: ${couleurs.texte};">
                 ${entree.cible ? `<a href="http://${Utils.serveur.toLowerCase()}.fourmizzz.fr/Membre.php?Pseudo=${encodeURIComponent(entree.cible)}" target="_blank" style="color: ${couleurs.texte}; text-decoration: none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">${entree.cible}</a>` : '-'}
-                ${entree.alliance ? `<br/><span style="font-size: 9px; color: #6c757d; font-weight: normal;">[${entree.alliance}]</span>` : ''}
+                ${entree.alliance ? `<br/><a href="http://${Utils.serveur.toLowerCase()}.fourmizzz.fr/classementAlliance.php?alliance=${encodeURIComponent(entree.alliance)}" target="_blank" style="font-size: 11px; color: #6c757d; font-weight: bold; text-decoration: none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">[${entree.alliance}]</a>` : ''}
             </td>`;
             
             // Lieu
@@ -574,21 +579,61 @@ class Historique
         
         html += `</tbody></table>`;
         
-        // Résumé compact en une seule ligne
-        const stats = this.getStatistiques();
-        html += `<div style="font-size: 10px; color: ${couleurs.texte}; text-align: center; padding: 5px; border-top: 1px solid ${couleurs.bordure}; margin-top: 8px;">
-            <strong>${stats.totalEntrees} événements</strong> | 
-            Butin: <span style="color: #28a745;">${stats.totalButin.toLocaleString()} cm²</span> | 
-            Vol: <span style="color: #dc3545;">${stats.totalVol.toLocaleString()} cm²</span> | 
-            Chasse: <span style="color: #20c997;">${stats.totalChasse.toLocaleString()} cm²</span> | 
-            Solde: <span style="color: ${stats.soldeTotal >= 0 ? '#28a745' : '#dc3545'};">${stats.soldeTotal.toLocaleString()} cm²</span> | 
-            Attaques: <span style="color: #007bff;">${stats.attaquesReussies}/${stats.attaquesEchouees}</span> | 
-            Rébellions: <span style="color: #6f42c1;">${stats.rebellionsReussies}</span> | 
-            Chasses: <span style="color: #20c997;">${stats.chassesReussies}</span>
-        </div>`;
+        // Résumé détaillé et organisé (déplacé vers creerStatistiquesResumees)
         
         html += `</div>`;
         return html;
+    }
+
+    /**
+     * Crée les statistiques résumées
+     * 
+     * @method creerStatistiquesResumees
+     * @param {Array} entrees - Liste des entrées d'historique
+     * @param {Object} couleurs - Couleurs du thème
+     * @return {String} HTML des statistiques
+     */
+    creerStatistiquesResumees(entrees, couleurs)
+    {
+        const stats = this.getStatistiques();
+        return `<div style="background: ${couleurs.alternance}; padding: 15px; margin: 15px 0; border-radius: 6px; border: 1px solid ${couleurs.bordure};">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; color: ${couleurs.texte};">
+                
+                <!-- Terrain -->
+                <div style="background: ${couleurs.fond}; padding: 10px; border-radius: 4px; border-left: 3px solid #28a745;">
+                    <h4 style="margin: 0 0 8px 0; font-size: 12px; color: #6c757d; text-transform: uppercase;">🏞️ Terrain</h4>
+                    <div style="font-size: 11px; line-height: 1.4;">
+                        <div>Butin: <span style="color: #28a745;">${stats.totalButin.toLocaleString()} cm²</span></div>
+                        <div>Vol: <span style="color: #dc3545;">${stats.totalVol.toLocaleString()} cm²</span></div>
+                        <div>Chasse: <span style="color: #20c997;">${stats.totalChasse.toLocaleString()} cm²</span></div>
+                        <div>Solde: <span style="color: ${stats.soldeTotal >= 0 ? '#28a745' : '#dc3545'}; font-weight: bold;">${stats.soldeTotal.toLocaleString()} cm²</span></div>
+                    </div>
+                </div>
+                
+                <!-- Combats -->
+                <div style="background: ${couleurs.fond}; padding: 10px; border-radius: 4px; border-left: 3px solid #007bff;">
+                    <h4 style="margin: 0 0 8px 0; font-size: 12px; color: #6c757d; text-transform: uppercase;">⚔️ Combats</h4>
+                    <div style="font-size: 11px; line-height: 1.4;">
+                        <div>Attaques: <span style="color: #28a745;">${stats.attaquesReussies}</span>/<span style="color: #dc3545;">${stats.attaquesEchouees}</span> (${stats.attaques} total)</div>
+                        <div>Chasses: <span style="color: #28a745;">${stats.chassesReussies}</span>/<span style="color: #dc3545;">${stats.chassesEchouees}</span> (${stats.chasses} total)</div>
+                        <div>Invasions: <span style="color: #28a745;">${stats.invasionsRepoussees}</span>/<span style="color: #dc3545;">${stats.invasionsEchouees}</span> (${stats.invasions} total)</div>
+                        <div>Rébellions: <span style="color: #6f42c1;">${stats.rebellions}</span></div>
+                        <div>🏆 Trophées: <span style="color:hsl(12, 84.80%, 31.00%);">${stats.totalTrophees}</span></div>
+                    </div>
+                </div>
+                
+                <!-- Pertes et victoires -->
+                <div style="background: ${couleurs.fond}; padding: 10px; border-radius: 4px; border-left: 3px solid #dc3545;">
+                    <h4 style="margin: 0 0 8px 0; font-size: 12px; color: #6c757d; text-transform: uppercase;">💀 Pertes & Victoires</h4>
+                    <div style="font-size: 11px; line-height: 1.4;">
+                        <div>Fourmis tuées: <span style="color: #dc3545;">${stats.totalFourmisTuees.toLocaleString()}</span></div>
+                        <div>Ennemis tués: <span style="color: #28a745;">${stats.totalEnnemisTues.toLocaleString()}</span></div>
+                        <div>Ratio K/D: <span style="color: ${stats.totalFourmisTuees > 0 ? (stats.totalEnnemisTues / stats.totalFourmisTuees).toFixed(2) : '∞'}; font-weight: bold;">${stats.totalFourmisTuees > 0 ? (stats.totalEnnemisTues / stats.totalFourmisTuees).toFixed(2) : '∞'}</span></div>
+                    </div>
+                </div>
+                
+            </div>
+        </div>`;
     }
 
     /**
@@ -748,7 +793,7 @@ class Historique
             
             // Convertir en nombre si c'est une chaîne
             if (typeof terrain === 'string') {
-                return parseInt(terrain.replace(/[^\d]/g, '')) || 0;
+                return Utils.analyserNombre(terrain) || 0;
             }
             
             return terrain || 0;
@@ -774,15 +819,15 @@ class Historique
             compteurs[entree.type] = (compteurs[entree.type] || 0) + 1;
         });
         
-        const types = ["Tous", "Butin", "Vol", "Attaque réussie", "Attaque échouée", "Rébellion réussie", "Chasse réussie"];
+        const types = ["Tous", "Butin", "Vol", "Attaque", "Rébellion", "Chasse", "Invasion"];
         const couleursTypes = {
             "Tous": "#6c757d",
             "Butin": "#28a745",
             "Vol": "#dc3545", 
-            "Attaque réussie": "#007bff",
-            "Attaque échouée": "#dc3545",
-            "Rébellion réussie": "#6f42c1",
-            "Chasse réussie": "#20c997"
+            "Attaque": "#007bff",
+            "Rébellion": "#6f42c1",
+            "Chasse": "#20c997",
+            "Invasion": "rgb(234, 7, 255)"
         };
         
         let html = `<div style="margin-bottom: 10px; padding: 8px; background: ${couleurs.fond}; border: 1px solid ${couleurs.bordure}; border-radius: 4px;">
@@ -895,8 +940,10 @@ class Historique
             
             // Extraire le contenu du message
             const messageContent = $tr.find('td.message').text().trim();
+
             
-            if (messageContent && this.estMessageTDC(messageContent)) {
+            
+            if (messageContent) {
                 const detail = this.extraireDetailMessage($tr, cibleRebellion);
                 if (detail) {
                     // Utiliser l'ID du sous-message comme clé unique
@@ -910,56 +957,15 @@ class Historique
                         const heure = matchDate[4].padStart(2, '0');
                         const minute = matchDate[5];
                         
-                        detail.date = `${annee}-${mois}-${jour}T${heure}:${minute}+01:00`;
+                        detail.date = `${annee}-${mois}-${jour}T${heure}:${minute}:00+01:00`;
                     }
                     
                     details.push(detail);
                 }
             }
         });
-        
+        console.log("DETAILS",details);
         return details;
-    }
-
-
-    /**
-     * Vérifie si un texte correspond à un message TDC
-     * 
-     * @method estMessageTDC
-     * @param {String} texte - Texte à analyser
-     * @return {Boolean} True si c'est un message TDC
-     */
-    estMessageTDC(texte)
-    {
-        const patternsTDC = [
-            /Vous attaquez/,
-            /Troupes en attaque/,
-            /Troupes en défense/,
-            /Vous infligez.*dégâts/,
-            /Vous avez gagné cette bataille/,
-            /Vos troupes ont échoué/,
-            /Vos fourmis ont conquis.*cm²/,
-            /vous a pris.*cm²/,
-            /Vos chasseuses ont conquis/,
-            /À présent, votre fourmilière est libre/,
-            /Les unités survivantes ont appris/,
-            /Butin chez/,
-            /Vol par/,
-            /Chasse réussie/,
-            /Attaque échouée/,
-            /Attaque réussie/,
-            /Rébellion réussie/,
-            /pillé.*nourriture/,
-            /rapportent.*nourriture/
-        ];
-        
-        const isTDC = patternsTDC.some(pattern => pattern.test(texte));
-        
-        // Log pour déboguer
-        if (!isTDC && texte.length > 10) {
-        }
-        
-        return isTDC;
     }
 
     /**
@@ -988,68 +994,60 @@ class Historique
         
         // Détecter le type de sous-message et extraire les informations spécifiques
         
-        // 1. ATTAQUE ÉCHOUÉE
-        if (messageText.includes("Vous attaquez") && messageText.includes("Vos troupes ont échoué")) {
-            detail.type = "Attaque échouée";
-            detail.resultat = "échec";
+        // 1. ATTAQUE
+        if (messageText.includes("Vous attaquez")) {
+            if (messageText.includes("Vos troupes ont échoué")) {
+                detail.type = "Attaque";
+                detail.resultat = "échouée";
+            }
+            else {
+                detail.type = "Attaque";
+                detail.resultat = "réussie";
+            }
             
             // Extraire les troupes en attaque
             const matchAttaque = messageText.match(/Troupes en attaque\s*:\s*([^.]+)/);
             if (matchAttaque) {
                 detail.troupesAttaque = matchAttaque[1].trim();
+                // Analyser l'armée pour extraire les quantités
+                detail.armeeAttaque = Utils.analyserArmee(matchAttaque[1]);
             }
             
             // Extraire les troupes en défense
             const matchDefense = messageText.match(/Troupes en défense\s*:\s*([^.]+)/);
             if (matchDefense) {
                 detail.troupesDefense = matchDefense[1].trim();
+                // Analyser l'armée pour extraire les quantités
+                detail.armeeDefense = Utils.analyserArmee(matchDefense[1]);
             }
-            
-            // Extraire cible et lieu depuis le HTML
-            const $lienCible = $tr.find('td.message a[href*="Membre.php?Pseudo="]');
-            if ($lienCible.length > 0) {
-                detail.cible = $lienCible.text().trim();
-                
-            }
-            
-            // Extraire le lieu depuis le HTML
-            if (messageHTML && messageHTML.includes("Vous attaquez")) {
-                const matchLieu = messageHTML.match(/Vous attaquez\s+(?:la\s+|le\s+)?([^<]+?)\s+de\s+<a[^>]*>([^<]+)<\/a>/);
-                if (matchLieu) {
-                    detail.lieu = matchLieu[1].trim();
-                }
-            }
-        }
-        
-        // 2. ATTAQUE RÉUSSIE
-        else if (messageText.includes("Vous attaquez") && messageText.includes("Vous avez gagné cette bataille")) {
-            detail.type = "Attaque réussie";
-            detail.resultat = "réussite";
-            
-            // Extraire les troupes
-            const matchAttaque = messageText.match(/Troupes en attaque\s*:\s*([^.]+)/);
-            if (matchAttaque) {
-                detail.troupesAttaque = matchAttaque[1].trim();
-            }
-            
-            const matchDefense = messageText.match(/Troupes en défense\s*:\s*([^.]+)/);
-            if (matchDefense) {
-                detail.troupesDefense = matchDefense[1].trim();
-            }
-            
+
             // Extraire les trophées
             const matchTrophees = messageText.match(/(\d+)\s+trophées?\s+volés?/);
             if (matchTrophees) {
-                detail.trophees = parseInt(matchTrophees[1]);
+                detail.trophees = Utils.analyserNombre(matchTrophees[1]);
             }
-            
+
             // Extraire les évolutions
             const matchEvolutions = messageText.match(/(\d+)\s+([^sont]+)\s+sont devenues?\s+([^.]+)/g);
             if (matchEvolutions) {
                 detail.evolutions = matchEvolutions.map(evo => evo.trim());
             }
             
-            // Extraire cible et lieu depuis le HTML
+            // Dégâts retirés des détails
+            
+            // Extraire les fourmis tuées par l'ennemi
+            const matchFourmisTuees = messageText.match(/et en tue\s+([\d\s]+)/);
+            if (matchFourmisTuees) {
+                detail.fourmisTuees = Utils.analyserNombre(matchFourmisTuees[1]);
+            }
+            
+            // Extraire les ennemis tués par nous
+            const matchEnnemisTues = messageText.match(/et tuez\s+([\d\s]+)\s+ennemies?/);
+            if (matchEnnemisTues) {
+                detail.ennemisTues = Utils.analyserNombre(matchEnnemisTues[1]);
+            }
+            
+            // Extraire cible depuis le HTML
             const $lienCible = $tr.find('td.message a[href*="Membre.php?Pseudo="]');
             if ($lienCible.length > 0) {
                 detail.cible = $lienCible.text().trim();
@@ -1068,11 +1066,12 @@ class Historique
         // 3. BUTIN
         else if (messageText.includes("Vos fourmis ont conquis") && messageText.includes("lors de leur dernière bataille")) {
             detail.type = "Butin";
+            detail.resultat = "réussi";
             
             // Extraire la quantité de terrain
             const matchTerrain = messageText.match(/Vos fourmis ont conquis\s+([\d\s]+)\s+cm²/);
             if (matchTerrain) {
-                detail.qte = parseInt(matchTerrain[1].replace(/\s/g, ''));
+                detail.qte = Utils.analyserNombre(matchTerrain[1]);
             }
             
             // Extraire la cible
@@ -1085,6 +1084,7 @@ class Historique
         // 4. VOL
         else if (messageText.includes("vous a pris") && messageText.includes("lors de sa dernière attaque")) {
             detail.type = "Vol";
+            detail.resultat = "subi";
             
             // Extraire la cible depuis le HTML (plus fiable)
             const $lienCible = $tr.find('td.message a[href*="Membre.php?Pseudo="]');
@@ -1095,37 +1095,42 @@ class Historique
             // Extraire la quantité de terrain
             const matchTerrain = messageText.match(/vous a pris\s+([\d\s]+)\s+cm²/);
             if (matchTerrain) {
-                detail.qte = parseInt(matchTerrain[1].replace(/\s/g, ''));
+                detail.qte = Utils.analyserNombre(matchTerrain[1]);
             }
         }
         
         // 5. CHASSE
-        else if (messageText.includes("Vos chasseuses ont conquis") && messageText.includes("rapportent")) {
-            detail.type = "Chasse réussie";
+        else if (messageText.includes("Vos chasseuses ont conquis")) {
+            detail.type = "Chasse";
+            detail.resultat = "réussie";
             detail.lieu = "Terrain de Chasse";
             detail.cible = "";
             
             // Extraire la quantité de terrain depuis le sous-message uniquement
             const matchTerrain = messageText.match(/Vos chasseuses ont conquis\s+([\d\s]+)\s+cm²/);
             if (matchTerrain) {
-                detail.qte = parseInt(matchTerrain[1].replace(/\s/g, ''));
+                detail.qte = Utils.analyserNombre(matchTerrain[1]);
             }
             
             // Extraire les ressources de chasse depuis le sous-message
             const matchRessources = messageText.match(/rapportent\s+([\d\s]+)/);
             if (matchRessources) {
-                detail.ressourcesChasse = parseInt(matchRessources[1].replace(/\s/g, ''));
+                detail.ressourcesChasse = Utils.analyserNombre(matchRessources[1]);
             }
             
-            // Extraire les troupes
+            // Extraire les troupes avec analyse intelligente
             const matchAttaque = messageText.match(/Troupes en attaque\s*:\s*([^.]+)/);
             if (matchAttaque) {
                 detail.troupesAttaque = matchAttaque[1].trim();
+                // Analyser l'armée pour extraire les quantités
+                detail.armeeAttaque = Utils.analyserArmee(matchAttaque[1]);
             }
             
             const matchDefense = messageText.match(/Troupes en défense\s*:\s*([^.]+)/);
             if (matchDefense) {
                 detail.troupesDefense = matchDefense[1].trim();
+                // Analyser l'armée pour extraire les quantités
+                detail.armeeDefense = Utils.analyserArmee(matchDefense[1]);
             }
             
             // Extraire les évolutions
@@ -1133,11 +1138,26 @@ class Historique
             if (matchEvolutions) {
                 detail.evolutions = matchEvolutions.map(evo => evo.trim());
             }
+            
+            // Dégâts retirés des détails
+            
+            // Extraire les fourmis tuées par l'ennemi
+            const matchFourmisTuees = messageText.match(/et en tue\s+([\d\s]+)/);
+            if (matchFourmisTuees) {
+                detail.fourmisTuees = Utils.analyserNombre(matchFourmisTuees[1]);
+            }
+            
+            // Extraire les ennemis tués par nous
+            const matchEnnemisTues = messageText.match(/et tuez\s+([\d\s]+)\s+ennemies?/);
+            if (matchEnnemisTues) {
+                detail.ennemisTues = Utils.analyserNombre(matchEnnemisTues[1]);
+            }
         }
         
         // 6. RÉBELLION
-        else if (messageText.includes("À présent, votre fourmilière est libre") && messageText.includes("pillé")) {
-            detail.type = "Rébellion réussie";
+        else if (messageText.includes("À présent, votre fourmilière est libre")) {
+            detail.type = "Rébellion";
+            detail.resultat = "réussie";
             
             // Extraire la durée de tyrannie
             const matchDuree = messageText.match(/depuis\s+(\d+J\s+\d+H\s+\d+m\s+\d+s)/);
@@ -1148,23 +1168,27 @@ class Historique
             // Extraire les ressources pillées
             const matchNourriture = messageText.match(/pillé\s+([\d\s]+)\s+nourriture/);
             if (matchNourriture) {
-                detail.nourriturePillee = parseInt(matchNourriture[1].replace(/\s/g, ''));
+                detail.nourriturePillee = Utils.analyserNombre(matchNourriture[1]);
             }
             
             const matchMateriaux = messageText.match(/pillé\s+[\d\s]+\s+nourriture\s+et\s+([\d\s]+)\s+matériaux/);
             if (matchMateriaux) {
-                detail.materiauxPilles = parseInt(matchMateriaux[1].replace(/\s/g, ''));
+                detail.materiauxPilles = Utils.analyserNombre(matchMateriaux[1]);
             }
             
-            // Extraire les troupes
+            // Extraire les troupes avec analyse intelligente
             const matchAttaque = messageText.match(/Troupes en attaque\s*:\s*([^.]+)/);
             if (matchAttaque) {
                 detail.troupesAttaque = matchAttaque[1].trim();
+                // Analyser l'armée pour extraire les quantités
+                detail.armeeAttaque = Utils.analyserArmee(matchAttaque[1]);
             }
             
             const matchDefense = messageText.match(/Troupes en défense\s*:\s*([^.]+)/);
             if (matchDefense) {
                 detail.troupesDefense = matchDefense[1].trim();
+                // Analyser l'armée pour extraire les quantités
+                detail.armeeDefense = Utils.analyserArmee(matchDefense[1]);
             }
             
             // Utiliser la cible de rébellion passée en paramètre (extraite du message principal)
@@ -1173,6 +1197,59 @@ class Historique
             }
 
             detail.lieu = "Loge Impériale";
+        }
+        
+        // 7. INVASION
+        else if (messageText.includes("attaque votre fourmilière")) {
+            if (messageText.includes("Vous avez gagné cette bataille")) {
+                detail.type = "Invasion";
+                detail.resultat = "repoussée";
+            }
+            else {
+                detail.type = "Invasion";
+                detail.resultat = "échouée";
+            }
+            
+            // Extraire les troupes en attaque (ennemi)
+            const matchAttaque = messageText.match(/Troupes en attaque\s*:\s*([^.]+)/);
+            if (matchAttaque) {
+                detail.troupesAttaque = matchAttaque[1].trim();
+                // Analyser l'armée pour extraire les quantités
+                detail.armeeAttaque = Utils.analyserArmee(matchAttaque[1]);
+            }
+            
+            // Extraire les troupes en défense (nous)
+            const matchDefense = messageText.match(/Troupes en défense\s*:\s*([^.]+)/);
+            if (matchDefense) {
+                detail.troupesDefense = matchDefense[1].trim();
+                // Analyser l'armée pour extraire les quantités
+                detail.armeeDefense = Utils.analyserArmee(matchDefense[1]);
+            }
+            
+            // Extraire les dégâts infligés par l'ennemi
+            const matchDegatsEnnemi = messageText.match(/L'ennemie inflige\s+([\d\s]+)\s+\(\+\s+([\d\s]+)\)\s+dégâts à vos fourmis et en tue\s+([\d\s]+)/);
+            if (matchDegatsEnnemi) {
+                detail.degatsEnnemi = Utils.analyserNombre(matchDegatsEnnemi[1]);
+                detail.degatsEnnemiBonus = Utils.analyserNombre(matchDegatsEnnemi[2]);
+                detail.fourmisTuees = Utils.analyserNombre(matchDegatsEnnemi[3]);
+            }
+            
+            // Extraire les dégâts infligés par nous
+            const matchDegatsNous = messageText.match(/Vous infligez\s+([\d\s]+)\s+\(\+\s+([\d\s]+)\)\s+dégâts et tuez\s+([\d\s]+)\s+ennemies/);
+            if (matchDegatsNous) {
+                detail.degatsNous = Utils.analyserNombre(matchDegatsNous[1]);
+                detail.degatsNousBonus = Utils.analyserNombre(matchDegatsNous[2]);
+                detail.ennemisTues = Utils.analyserNombre(matchDegatsNous[3]);
+            }
+            
+            // Extraire la cible depuis le HTML (plus fiable)
+            const $lienCible = $tr.find('td.message a[href*="Membre.php?Pseudo="]');
+            if ($lienCible.length > 0) {
+                detail.cible = $lienCible.text().trim();
+            }
+            
+            // Le lieu est toujours le Dôme pour les invasions
+            detail.lieu = "Dôme";
         }
         
         // Si aucun type reconnu, ne pas créer d'entrée
@@ -1196,11 +1273,7 @@ class Historique
     {
         const details = [];
         
-        // Résultat
-        if (entree.resultat) {
-            const emoji = entree.resultat === "réussite" ? "✅" : "❌";
-            details.push(`${emoji} ${entree.resultat}`);
-        }
+        // Résultat retiré - affiché dans la colonne Type
         
         // Troupes en attaque
         if (entree.troupesAttaque) {
@@ -1239,6 +1312,18 @@ class Historique
         // Ressources de chasse
         if (entree.ressourcesChasse) {
             details.push(`🦌 ${entree.ressourcesChasse.toLocaleString()} nourriture`);
+        }
+        
+        // Dégâts retirés des détails
+        
+        // Fourmis tuées (invasion repoussée)
+        if (entree.fourmisTuees) {
+            details.push(`💀 ${entree.fourmisTuees.toLocaleString()} fourmis tuées`);
+        }
+        
+        // Ennemis tués (invasion repoussée)
+        if (entree.ennemisTues) {
+            details.push(`💀 ${entree.ennemisTues.toLocaleString()} ennemis tués`);
         }
         
         return details.length > 0 ? details.join('<br>') : '-';
@@ -1309,15 +1394,14 @@ class Historique
                 xAxis: {
                     type: 'datetime',
                     title: { 
-                        text: 'Date et heure',
+                        text: 'Date',
                         style: { color: couleurs.texte }
                     },
                     labels: {
                         style: { color: couleurs.texte },
                         formatter: function() {
-                            const date = Highcharts.dateFormat('%d/%m', this.value);
-                            const heure = Highcharts.dateFormat('%H:%M', this.value);
-                            return `${heure}<br/>${date}`;
+                            const date = new Date(this.value);
+                            return Highcharts.dateFormat('%d/%m', date);
                         }
                     }
                 },
@@ -1451,10 +1535,19 @@ class Historique
             totalVol: 0,
             totalChasse: 0,
             soldeTotal: 0,
+            attaques: 0,
             attaquesReussies: 0,
             attaquesEchouees: 0,
-            rebellionsReussies: 0,
+            chasses: 0,
             chassesReussies: 0,
+            chassesEchouees: 0,
+            rebellions: 0,
+            invasions: 0,
+            invasionsRepoussees: 0,
+            invasionsEchouees: 0,
+            totalFourmisTuees: 0,
+            totalEnnemisTues: 0,
+            totalTrophees: 0,
             derniereActivite: null
         };
         
@@ -1468,20 +1561,46 @@ class Historique
                     stats.totalVol += entree.qte;
                     stats.soldeTotal -= entree.qte;
                     break;
-                case "Chasse réussie":
+                case "Chasse":
                     stats.totalChasse += entree.qte;
                     stats.soldeTotal += entree.qte;
-                    stats.chassesReussies++;
+                    stats.chasses++;
+                    if (entree.resultat === "réussie") {
+                        stats.chassesReussies++;
+                    } else {
+                        stats.chassesEchouees++;
+                    }
                     break;
-                case "Attaque réussie":
-                    stats.attaquesReussies++;
+                case "Attaque":
+                    stats.attaques++;
+                    if (entree.resultat === "réussie") {
+                        stats.attaquesReussies++;
+                    } else {
+                        stats.attaquesEchouees++;
+                    }
                     break;
-                case "Attaque échouée":
-                    stats.attaquesEchouees++;
+                case "Rébellion":
+                    stats.rebellions++;
                     break;
-                case "Rébellion réussie":
-                    stats.rebellionsReussies++;
+                case "Invasion":
+                    stats.invasions++;
+                    if (entree.resultat === "repoussée") {
+                        stats.invasionsRepoussees++;
+                    } else {
+                        stats.invasionsEchouees++;
+                    }
                     break;
+            }
+            
+            // Collecter les statistiques de combat
+            if (entree.fourmisTuees) {
+                stats.totalFourmisTuees += entree.fourmisTuees;
+            }
+            if (entree.ennemisTues) {
+                stats.totalEnnemisTues += entree.ennemisTues;
+            }
+            if (entree.trophees) {
+                stats.totalTrophees += entree.trophees;
             }
             
             if (!stats.derniereActivite || new Date(entree.date) > new Date(stats.derniereActivite)) {

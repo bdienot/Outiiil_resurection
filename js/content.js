@@ -17,6 +17,13 @@ const NOM_UNITES = ["Ouvrières", "Jeunes Soldates Naines", "Soldates Naines", "
 const NOM_RAC_UNITE = ["Ouvrière", "JSN", "SN", "NE", "JS", "S", "C", "CE", "A", "AE", "SE", "Tk", "TkE", "Tu", "TuE"];
 const TEMPS_UNITE = [60, 300, 450, 570, 740, 1000, 1410, 1410, 1440, 1520, 1450, 1860, 1860, 2740, 2740];
 const COUT_UNITE = [5, 16, 20, 26, 30, 36, 70, 100, 30, 34, 44, 100, 150, 80, 90];
+
+// Stats des castes (attaque, défense, vie)
+const NCASTE = [16, 20, 26, 30, 36, 70, 30, 34, 44, 100, 80, 90, 100, 70]; // Niveau de caste
+const TCASTE = [300, 450, 570, 740, 1000, 1410, 1440, 1520, 1450, 1860, 2740, 2740, 2150, 1560]; // Temps de caste
+const VCASTE = [8, 10, 13, 16, 20, 30, 10, 12, 27, 35, 50, 55, 50, 40]; // Vie de caste
+const ACASTE = [3, 5, 7, 10, 15, 1, 30, 35, 24, 55, 50, 55, 80, 1]; // Attaque de caste
+const DCASTE = [2, 4, 6, 9, 14, 25, 15, 18, 23, 1, 50, 55, 1, 35]; // Défense de caste
 const VIE_UNITE = [-1, 8, 10, 13, 16, 20, 30, 40, 10, 12, 27, 35, 50, 50, 55];
 const ATT_UNITE = [-1, 3, 5, 7, 10, 15, 1, 1, 30, 35, 24, 55, 80, 50, 55];
 const DEF_UNITE = [-1, 2, 4, 6, 9, 14, 25, 35, 15, 18, 23, 1, 1, 50, 55];

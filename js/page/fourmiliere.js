@@ -965,7 +965,7 @@ class PageFourmiliere {
             <span style="color: ${couleur}; font-weight: bold;">${numeral(stock).format('0,0')}</span>
             <div style="width: 95%; height: 15px; border: solid black 1px; display: block; background: #676b51; text-align: left; margin: 2px 0;">
                 <div style="background: ${couleur}; position: relative; left: 0px; top: 0px; height: 100%; border-right: solid black 1px; text-align: center; color: white; width: ${Math.min(pourcentage, 100)}%; font-size: 10px; line-height: 15px;">
-                    ${Math.round(pourcentage)}%
+                    ${Utils.smartNombre(Math.round(pourcentage))}%
                 </div>
             </div>
             <span style="font-size: 10px; color: #666;">Capacité : ${numeral(capacite).format('0,0')}</span>
