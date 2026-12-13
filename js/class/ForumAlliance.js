@@ -6,7 +6,7 @@
 
 /**
  * Client du forum d'alliance, sans interface : crée, modifie et consulte les sections et sujets,
- * charge les commandes et les membres de l'utilitaire, et synchronise l'historique TDC (SyncHistoriqueForum).
+ * charge les commandes et les membres de l'utilitaire.
  * Une instance globale (window.forumGlobal) est partagée par les pages.
  *
  * @class ForumAlliance
@@ -29,13 +29,6 @@ class ForumAlliance
          * @private
          */
         this._monAlliance = null;
-
-        /**
-         * Synchronisation de l'historique TDC avec le forum
-         * @type {SyncHistoriqueForum}
-         * @private
-         */
-        this._syncHistorique = new SyncHistoriqueForum(this);
     }
 
     get commande() { return this._commande; }
@@ -97,29 +90,6 @@ class ForumAlliance
         return texte.includes("Vous n'avez pas accès à ce forum.");
     }
 
-    /**
-     * Cherche un sujet par son titre dans une section analysée (contenuReponse).
-     *
-     * @static
-     * @method sujetDansSection
-     * @param {jQuery} page - Section analysée
-     * @param {String} titre - Titre exact du sujet
-     * @return {Object|null} {id} (id null s'il n'est pas lisible), ou null si le sujet n'existe pas
-     */
-    static sujetDansSection(page, titre)
-    {
-        let sujet = null;
-        page.find("#form_cat tr:gt(0)").each((i, elt) => {
-            if ($(elt).find("td:eq(1)").text().trim() === titre) {
-                const onclickAttr = $(elt).find("a.topic_forum").attr("onclick");
-                const match = onclickAttr ? onclickAttr.match(/\d+/) : null;
-                sujet = { id: match ? match[0] : null };
-                return false; // Sortir de la boucle
-            }
-        });
-        return sujet;
-    }
-
     // ========================================
     // REQUÊTES XAJAX
     // ========================================
@@ -157,64 +127,6 @@ class ForumAlliance
     creerSection(nomSection)
     {
         return this._xajax("ajoutCategorie", `<xjxquery><q>nom=${nomSection}</q></xjxquery>`);
-    }
-
-    /**
-     * Cherche une section dans le forum par son nom (insensible à la casse)
-     *
-     * @method chercherSection
-     * @param {String} nomSection - Nom de la section à chercher
-     * @return {Promise<String>} ID de la section, ou "0" si elle n'est pas trouvée
-     */
-    async chercherSection(nomSection)
-    {
-        let data = null;
-        try {
-            data = await this._xajax("callGetForum");
-        } catch (error) {
-            console.warn("Erreur lors de la requête pour chercher la section:", error);
-            return "0";
-        }
-        try {
-            return ForumAlliance._idSectionDansListe(data, nomSection);
-        } catch (error) {
-            console.warn("Erreur lors de l'analyse de la réponse du forum:", error);
-            return "0";
-        }
-    }
-
-    /**
-     * Lit l'ID d'une section dans la liste des sections (réponse de callGetForum sans argument).
-     *
-     * @private
-     * @static
-     * @method _idSectionDansListe
-     * @param {Document|String} data - Réponse xajax
-     * @param {String} nomSection - Nom de la section (insensible à la casse)
-     * @return {String} ID de la section, ou "0"
-     */
-    static _idSectionDansListe(data, nomSection)
-    {
-        const $response = $(typeof data === "string" ? new DOMParser().parseFromString(data, "text/xml") : data);
-        // contenu de la commande qui remplit #alliance
-        const cmdAlliance = $response.find('cmd[n="as"][t="alliance"]');
-        if (cmdAlliance.length === 0) {
-            return "0";
-        }
-        const contenu = cmdAlliance.attr("p") === "innerHTML" ? cmdAlliance.text() : cmdAlliance.html();
-        // sections : <span class="forumXXXX">nom</span> (document inerte : aucune image ni script chargé)
-        let idSection = "0";
-        Utils.parseHtml(contenu).find('span[class^="forum"]').each((index, element) => {
-            const $section = $(element);
-            if ($section.text().trim().toLowerCase() === nomSection.toLowerCase()) {
-                const matchId = $section.attr("class").match(/forum(\d+)/);
-                if (matchId) {
-                    idSection = matchId[1];
-                    return false;
-                }
-            }
-        });
-        return idSection;
     }
 
     /**
@@ -379,32 +291,5 @@ class ForumAlliance
             joueurs: joueurs
         });
         return true;
-    }
-
-    // ========================================
-    // HISTORIQUE TDC (voir SyncHistoriqueForum)
-    // ========================================
-
-    /**
-     * Lit le sujet d'historique TDC du joueur.
-     *
-     * @method lireSujetHistoriqueTDC
-     * @return {Promise<String>} Texte (HTML) du sujet, ou "" s'il n'existe pas
-     */
-    lireSujetHistoriqueTDC()
-    {
-        return this._syncHistorique.lireSujet();
-    }
-
-    /**
-     * Crée ou met à jour le sujet d'historique TDC du joueur.
-     *
-     * @method gererSujetHistoriqueTDC
-     * @param {Object} donneesHistorique - Données d'historique à sauvegarder
-     * @return {Promise} Promise résolue quand le sujet est géré
-     */
-    gererSujetHistoriqueTDC(donneesHistorique)
-    {
-        return this._syncHistorique.ecrireSujet(donneesHistorique);
     }
 }

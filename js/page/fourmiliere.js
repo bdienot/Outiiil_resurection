@@ -90,7 +90,8 @@ class PageFourmiliere
     */
     afficherHistoriqueTDC()
     {
-        (window.historiqueGlobal || new Historique()).afficherDans("#" + PageFourmiliere.ID_HISTORIQUE);
+        (window.historiqueGlobal || new Historique()).afficherDans("#" + PageFourmiliere.ID_HISTORIQUE)
+            .catch((erreur) => console.warn("Erreur lors de l'affichage de l'historique:", erreur));
         return this;
     }
 

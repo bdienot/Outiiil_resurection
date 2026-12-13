@@ -18,7 +18,7 @@ class BoiteParametre extends Boite
         super("o_boiteParametre", "Paramètres", `<div id='o_tabsParametre' class='o_tabs'><ul><li><a href='#o_tabsParametre1'>Général</a></li><li><a href='#o_tabsParametre2'>Utilitaire</a></li><li><a href='#o_tabsParametre3'>Apparence</a></li><li><a href='#o_tabsParametre4'>Traceur</a></li></ul><div id='o_tabsParametre1'></div><div id='o_tabsParametre2'></div><div id='o_tabsParametre3'></div><div id='o_tabsParametre4'></div></div>`);
         this._paramStyle = ["couleurTitre", "couleur1", "couleur2", "couleur3", "couleurTexte", "dockPosition", "dockVisible", "boiteShow", "boiteHide"];
         this._paramUtilitaire = ["forumCommande", "forumMembre"];
-        this._paramGeneral = ["affectationRessource", "methodeFlood", "uniteAntisondeTerrain", "uniteAntisondeDome", "uniteSonde", "syncForumHistorique", "ratioRecolte"];
+        this._paramGeneral = ["affectationRessource", "methodeFlood", "uniteAntisondeTerrain", "uniteAntisondeDome", "uniteSonde", "ratioRecolte"];
         this._paramTraceur = ["etatTraceurJoueur", "nbPageTraceurJoueur", "etatTraceurAlliance"];
     }
     /**
@@ -88,9 +88,6 @@ class BoiteParametre extends Boite
             <p class='left reduce gras'>Indiquez le nombre d'unité selon l'objectif</p>
             <p class='left small'><em>Le nombre est choisi aléatoirement entre 90% du max et le max.</em></p>
             ${champ("uniteAntisondeTerrain") + champ("uniteAntisondeDome") + champ("uniteSonde")}
-            <p class='left reduce gras'>Historique TDC</p>
-            <p class='left small'><em>Copie votre historique de combats et de chasses dans la section Outiiil_HistoTDC du forum d'alliance (lisible par les membres qui y ont accès).</em></p>
-            ${champ("syncForumHistorique")}
         </form>`);
         return this;
     }

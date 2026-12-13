@@ -70,11 +70,9 @@ const STOCKAGE = {
     ALLIANCE : "outiiil_alliance",                      // membres de l'alliance (cache)
     RADAR : "outiiil_radar",                            // joueurs et alliances surveillés
     BOITE_ACTIVE : "outiiil_boiteActive",               // volet affiché à droite : Compte+ (C) ou radar (R)
-    HISTORIQUE : "outiiil_historique",                  // historique TDC
+    HISTORIQUE : "outiiil_historique",                  // historique TDC : chrome.storage.local, suffixé par le serveur (StockageHistorique)
     HISTORIQUE_ANALYSE : "outiiil_historique_derniereAnalyse",
     HISTORIQUE_CONVERSATIONS : "outiiil_historique_conversations",
-    HISTO_TDC_EMPREINTE : "outiiil_histoTDC_empreinte", // dernier envoi de l'historique au forum
-    HISTO_TDC_ECHEC : "outiiil_histoTDC_echecCreation",
     CHASSE_PERTES : "outiiil_chassePertes",
     CARTE_MODE : "outiiil_carteMode",
     CHASSE_ANNULATION_ECHEC : "outiiil_chasseAnnulationEchec" // sessionStorage

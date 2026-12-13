@@ -60,7 +60,6 @@ class Joueur
         // parametres utilitaires
         this._parametre["forumCommande"] = new Parametre("forumCommande", "Commande", "input");
         this._parametre["forumMembre"] = new Parametre("forumMembre", "Membre", "input");
-        this._parametre["forumHistoTDC"] = new Parametre("forumHistoTDC", "ID Section Historique TDC", "input");
         // parametres armée
         this._parametre["methodeFlood"] = new Parametre("methodeFlood", "Méthode de flood", "select", 0, METHODE_FLOOD);
         this._parametre["uniteAntisondeTerrain"] = new Parametre("uniteAntisondeTerrain", "Antisonde max en terrain", "number", 1);
@@ -71,7 +70,6 @@ class Joueur
         this._parametre["couleurMessagerie"] = new Parametre("couleurMessagerie", "Couleur messagerie", "color", "#000000");
         this._parametre["affectationRessource"] = new Parametre("affectationRessource", "Affectation des ressources", "select", 0, ["Non", "Materiaux", "Nourriture", "Ratio"]);
         this._parametre["ratioRecolte"] = new Parametre("ratioRecolte", "Part en nourriture (%) pour le ratio", "number", 50);
-        this._parametre["syncForumHistorique"] = new Parametre("syncForumHistorique", "Synchroniser l'historique TDC sur le forum", "checkbox", true);
         // parametres pour traceur (cleTraceur et les intervalles ne sont plus utilisés depuis le passage à l'API Fourmizzz, conservés pour la compatibilité des données enregistrées)
         this._parametre["cleTraceur"] = new Parametre("cleTraceur", "Cle pour le serveur", "input");
         this._parametre["etatTraceurJoueur"] = new Parametre("etatTraceurJoueur", "Traceur joueur actif ?", "checkbox", false);

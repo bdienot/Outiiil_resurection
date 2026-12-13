@@ -20,8 +20,7 @@ class PageForum extends ForumAlliance
      */
     static SECTIONS_UTILITAIRE = {
         forumCommande: "Outiiil_Commande",
-        forumMembre: "Outiiil_Membre",
-        forumHistoTDC: "Outiiil_HistoTDC"
+        forumMembre: "Outiiil_Membre"
     };
 
     // ========================================

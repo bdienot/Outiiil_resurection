@@ -24,11 +24,21 @@ class VueHistorique
          * Données du graphique préparées par genererHTML, utilisées par creerGraphique
          */
         this._donneesGraphique = null;
+        /**
+         * Entrées triées (plus récente en premier), et celles retenues par les filtres
+         */
+        this._entrees = [];
+        this._filtrees = [];
+        /**
+         * Nombre de lignes du tableau affichées (par pages de VueHistorique.TAILLE_PAGE)
+         */
+        this._nbAffichees = 0;
     }
 
     /**
      * Génère le HTML pour l'affichage de l'historique TDC
-     * (filtres : gestionnaires délégués posés par initialiserFiltres)
+     * (filtres : gestionnaires délégués posés par initialiserFiltres ; le tableau est affiché par pages,
+     * l'historique complet restant accessible par « Afficher plus » et par les filtres)
      *
      * @method genererHTML
      * @param {Array} entrees - Entrées d'historique
@@ -36,8 +46,13 @@ class VueHistorique
      */
     genererHTML(entrees)
     {
-        // Trier par date (plus récent en premier)
-        const entreesTriees = [...entrees].sort((a, b) => new Date(b.date) - new Date(a.date));
+        // Trier par date (plus récent en premier), chaque date n'étant lue qu'une fois
+        const entreesTriees = entrees.map((entree) => [new Date(entree.date).getTime(), entree])
+            .sort((a, b) => b[0] - a[0]).map(([temps, entree]) => entree);
+        this._entrees = entreesTriees;
+        this._filtrees = entreesTriees;
+        this._nbAffichees = 0;
+        VueHistorique._active = this;
 
         let html = `<div id="o_histo" class="section-info" style="${VueHistorique.styleCouleurs()}">
             <h3 class="o_titreCadre">
@@ -59,12 +74,69 @@ class VueHistorique
                     <th class="o_histo_col_qte">Quantité</th>
                 </tr>
             </thead>
-            <tbody>`;
-        entreesTriees.forEach((entree) => {
-            html += this.genererLigne(entree);
-        });
-        html += `</tbody></table></div>`;
+            <tbody>${this._pageSuivante()}</tbody></table>
+            <button id="o_histo_plus" class="o_histo_plus" type="button"${this._resteAfficher() ? "" : " hidden"}>${this._libellePlus()}</button></div>`;
         return html;
+    }
+
+    /**
+     * HTML des lignes de la page suivante des entrées filtrées
+     *
+     * @private
+     * @method _pageSuivante
+     */
+    _pageSuivante()
+    {
+        const page = this._filtrees.slice(this._nbAffichees, this._nbAffichees + VueHistorique.TAILLE_PAGE);
+        this._nbAffichees += page.length;
+        return page.map((entree) => this.genererLigne(entree)).join("");
+    }
+
+    /**
+     * Nombre d'entrées filtrées pas encore affichées
+     *
+     * @private
+     * @method _resteAfficher
+     */
+    _resteAfficher()
+    {
+        return this._filtrees.length - this._nbAffichees;
+    }
+
+    /**
+     * Libellé du bouton « Afficher plus » (vide quand tout est affiché : le bouton est alors masqué)
+     *
+     * @private
+     * @method _libellePlus
+     */
+    _libellePlus()
+    {
+        if (!this._resteAfficher()) {
+            return "";
+        }
+        return `Afficher plus (${Math.min(this._resteAfficher(), VueHistorique.TAILLE_PAGE).toLocaleString()} sur ${this._resteAfficher().toLocaleString()} restantes)`;
+    }
+
+    /**
+     * Ajoute la page suivante au tableau (bouton « Afficher plus »)
+     *
+     * @method afficherPlus
+     */
+    afficherPlus()
+    {
+        $("#o_histo_tableau tbody").append(this._pageSuivante());
+        this._majBoutonPlus();
+    }
+
+    /**
+     * Met à jour (ou masque) le bouton « Afficher plus »
+     *
+     * @private
+     * @method _majBoutonPlus
+     */
+    _majBoutonPlus()
+    {
+        $("#o_histo_plus").text(this._libellePlus()).prop("hidden", !this._resteAfficher());
     }
 
     /**
@@ -262,10 +334,9 @@ class VueHistorique
         const tdcOrigine = donneesGraphique.tdcOrigine;
         const difference = tdcActuel - tdcOrigine;
 
-        // Calculer les dates de début et fin
-        const dates = entrees.map(e => new Date(e.date)).sort((a, b) => a - b);
-        const dateDebut = Utils.formaterDateFrancaise(dates[0].toISOString());
-        const dateFin = Utils.formaterDateFrancaise(dates[dates.length - 1].toISOString());
+        // Dates de début et de fin (entrées triées, plus récente en premier)
+        const dateDebut = Utils.formaterDateFrancaise(new Date(entrees[entrees.length - 1].date).toISOString());
+        const dateFin = Utils.formaterDateFrancaise(new Date(entrees[0].date).toISOString());
 
         return `
         <div class="o_histo_graphe">
@@ -371,24 +442,34 @@ class VueHistorique
             $("#o_histo_filtre_cible, #o_histo_filtre_alliance").val("Toutes");
             VueHistorique.appliquerFiltres();
         });
+        $(document).on("click", "#o_histo_plus", () => {
+            if (VueHistorique._active) {
+                VueHistorique._active.afficherPlus();
+            }
+        });
     }
 
     /**
-     * Affiche les lignes du tableau qui correspondent aux trois filtres
+     * Retient les entrées qui correspondent aux trois filtres et réaffiche la première page du tableau
+     * (le filtre porte sur tout l'historique, pas seulement sur les lignes affichées)
      *
      * @method appliquerFiltres
      */
     static appliquerFiltres()
     {
+        const vue = VueHistorique._active;
+        if (!vue) {
+            return;
+        }
         const type = $("#o_histo_filtre_type").val();
         const cible = $("#o_histo_filtre_cible").val();
         const alliance = $("#o_histo_filtre_alliance").val();
-        $(".o_histo_ligne").each((i, ligne) => {
-            const visible = (type === "Tous" || ligne.dataset.type === type)
-                && (cible === "Toutes" || ligne.dataset.cible === cible)
-                && (alliance === "Toutes" || ligne.dataset.alliance === alliance);
-            ligne.style.display = visible ? "" : "none";
-        });
+        vue._filtrees = vue._entrees.filter((entree) => (type === "Tous" || entree.type === type)
+            && (cible === "Toutes" || (entree.cible || "") === cible)
+            && (alliance === "Toutes" || (entree.alliance || "") === alliance));
+        vue._nbAffichees = 0;
+        $("#o_histo_tableau tbody").html(vue._pageSuivante());
+        vue._majBoutonPlus();
     }
 
     /**
@@ -465,9 +546,12 @@ class VueHistorique
      */
     _optionsAxeTerrain(couleurTexte, solde)
     {
-        const valeursY = solde.map(point => point.y);
-        const minY = Math.min(...valeursY);
-        const maxY = Math.max(...valeursY);
+        // (boucle : Math.min(...valeurs) dépasse la pile sur un très long historique)
+        let minY = Infinity, maxY = -Infinity;
+        solde.forEach((point) => {
+            minY = Math.min(minY, point.y);
+            maxY = Math.max(maxY, point.y);
+        });
         const marge = (maxY - minY) * 0.05;
         return {
             title: {
@@ -606,6 +690,10 @@ VueHistorique.CLASSES_TYPE = {
 * Options communes des tracés du graphique.
 */
 VueHistorique.OPTIONS_TRACES = {
+    // tous les points sont tracés, quel que soit leur nombre (Highcharts n'en trace aucun au-delà de 1000 points objets sinon)
+    series: {
+        turboThreshold: 0
+    },
     spline: {
         marker: {
             enabled: true,
@@ -626,3 +714,11 @@ VueHistorique.OPTIONS_TRACES = {
         }
     }
 };
+/**
+* Nombre de lignes du tableau ajoutées à chaque page (« Afficher plus »).
+*/
+VueHistorique.TAILLE_PAGE = 500;
+/**
+* Dernière vue générée : celle que pilotent les filtres et le bouton « Afficher plus » (gestionnaires délégués).
+*/
+VueHistorique._active = null;

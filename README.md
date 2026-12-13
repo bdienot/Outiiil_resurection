@@ -1,7 +1,7 @@
 # Outiiil - Extension pour Fourmizzz
 
 Fork d'Outiiil (extension Chrome pour [Fourmizzz](https://www.fourmizzz.fr)) rendu compatible avec les versions
-actuelles de Chrome (Manifest V3) et enrichi de nouvelles fonctionnalités. Version actuelle : **2.4.0**.
+actuelles de Chrome (Manifest V3) et enrichi de nouvelles fonctionnalités. Version actuelle : **2.5.0**.
 
 ## Installation ##
 
@@ -26,7 +26,7 @@ L'extension ne demande aucune permission en dehors des pages `https://*.fourmizz
 - **Page de synthèse** de la fourmilière (ressources, reine, constructions, recherches), accessible par le menu
   « ZRG » qui remplace le menu « Aide ».
 - **Historique TDC** : lecture des rapports de la messagerie (attaques, invasions, butins, chasses, rébellions),
-  graphique d'évolution, statistiques et filtres ; sauvegarde possible dans un sujet caché du forum d'alliance.
+  graphique d'évolution, statistiques et filtres ; historique complet conservé sans limite, uniquement en local.
 - **Reine** : unités en garnison, en chasse et en attaque.
 - **Construction** : onglet « Coûts » avec les courbes par niveau ; délai avant d'avoir les ressources
   (construction et laboratoire).

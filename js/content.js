@@ -10,11 +10,10 @@ const VERSION = chrome.runtime.getManifest().version;
 var monProfil = null;
 // Nouveautés présentées une fois après une mise à jour (version du manifeste)
 const NOUVEAUTES = [
-    "Synthèse de la fourmilière : uniquement des valeurs réelles (« ? » si l'infobulle du terrain manque), niveaux et position à jour",
-    "Historique TDC et synthèse aux couleurs du thème ; boutons du chat aussi",
-    "Ponte : un double clic n'envoie plus deux pontes",
-    "Lanceur de chasses : jeton du formulaire relu à chaque envoi",
-    "Nombreuses corrections et code réorganisé pour être plus simple à lire et à faire évoluer"
+    "Historique TDC conservé sans limite de durée ni de nombre d'entrées, dans le stockage de l'extension (l'historique existant est repris)",
+    "Historique TDC : tableau affiché par pages (« Afficher plus »), filtres sur tout l'historique, graphique complet quel que soit le nombre de points",
+    "Historique TDC : plus de copie sur le forum d'alliance (l'option et la section Outiiil_HistoTDC ne sont plus utilisées)",
+    "Affichage de l'historique plus rapide : rien n'est recalculé au retour sur l'onglet"
 ];
 
 // une erreur dans un module ne doit pas empêcher les autres de s'afficher

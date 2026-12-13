@@ -1,11 +1,11 @@
 /*
  * class/Historique.js
- * Historique TDC : modèle et stockage des entrées (local et forum d'alliance), statistiques et données du graphique.
+ * Historique TDC : modèle et stockage local des entrées, statistiques et données du graphique.
  **********************************************************************/
 
 /**
  * Classe pour gérer l'historique des TDC (Terrain de Chasse)
- * Stockage local (localStorage), recopié dans un sujet du forum d'alliance quand la synchronisation est activée.
+ * Stockage local illimité (StockageHistorique : stockage de l'extension), jamais recopié ailleurs.
  * La lecture de la messagerie est faite par AnalyseMessagerie, l'affichage par VueHistorique.
  *
  * @class Historique
@@ -22,6 +22,18 @@ class Historique
          * Conteneur jQuery où l'historique est affiché (afficherDans)
          */
         this._conteneur = null;
+        /**
+         * Chargement de l'historique enregistré (afficherDans), fait une seule fois ; null tant qu'il n'est pas lancé
+         */
+        this._chargement = null;
+        /**
+         * Historique affiché en dernier dans this._conteneur (évite de tout refaire au retour sur l'onglet)
+         */
+        this._affiche = null;
+        /**
+         * Recherche des alliances manquantes déjà lancée à l'affichage
+         */
+        this._alliancesCherchees = false;
     }
 
     /**
@@ -35,6 +47,7 @@ class Historique
     {
         // Initialiser le tableau des nouvelles données
         this._tabHistoTdc = {};
+        this._chargement = null;
         const nouvelles = await new AnalyseMessagerie().analyserMessagerie(forcer);
         Object.assign(this._tabHistoTdc, nouvelles);
         if (Object.keys(this._tabHistoTdc).length > 0) {
@@ -59,33 +72,17 @@ class Historique
     {
         // alliances des cibles (via l'API Fourmizzz)
         await Promise.resolve(this._recupererAlliances()).catch((erreur) => console.warn("Erreur lors de la récupération des alliances:", erreur));
-        const historiqueLocalStorage = this.chargerHistorique();
-        // le forum n'est consulté que si la synchronisation est activée, et jamais plus de 30 secondes
-        let historiqueForum = {};
-        if (Historique.synchronisationForumActive()) {
-            historiqueForum = await Promise.race([
-                Promise.resolve(this._chargerDonneesForum()).catch(() => ({})),
-                new Promise((resolve) => setTimeout(() => resolve({}), 30000))
-            ]) || {};
-        }
-        // les données de la messagerie remplacent TOUJOURS les données existantes
-        // (le forum est modifiable par d'autres membres : toutes les chaînes sont neutralisées)
-        // puis l'historique est plafonné (90 jours, 2000 entrées) et allégé (champs vides ou obsolètes retirés)
-        this._tabHistoTdc = Historique.plafonner(Utils.neutraliser({
-            ...historiqueLocalStorage,
-            ...historiqueForum,
-            ...this._tabHistoTdc
-        }));
-        // Sauvegarde finale unique (localStorage, puis forum si activé)
-        this._sauvegarderFinale();
-    }
-
-    /**
-     * La synchronisation de l'historique sur le forum d'alliance est-elle activée ?
-     */
-    static synchronisationForumActive()
-    {
-        return !!(monProfil.parametre["syncForumHistorique"] && monProfil.parametre["syncForumHistorique"].valeur);
+        // les données de la messagerie (neutralisées : jamais de HTML) remplacent TOUJOURS les données enregistrées,
+        // déjà neutralisées ; puis l'historique est nettoyé (entrées sans date écartées, champs vides ou obsolètes retirés) :
+        // aucune limite de durée ni de nombre
+        this._tabHistoTdc = Historique.nettoyer({
+            ...(await this.chargerHistorique()),
+            ...Utils.neutraliser(this._tabHistoTdc)
+        });
+        this._chargement = Promise.resolve();
+        // Sauvegarde unique (remplace l'historique enregistré), puis affichage rafraîchi
+        await StockageHistorique.ecrire(this._tabHistoTdc);
+        this._rafraichirAffichage();
     }
 
     /**
@@ -105,50 +102,6 @@ class Historique
         } catch (error) {
             console.warn("Erreur lors de la récupération de l'alliance pour", pseudo, ":", error);
             return { Alliance: "" };
-        }
-    }
-
-    /**
-     * Charge les données d'historique depuis le forum
-     * (section consultée une seule fois, puis le sujet du joueur)
-     *
-     * @private
-     * @method _chargerDonneesForum
-     * @return {Promise<Object>} Promise avec les données du forum
-     */
-    async _chargerDonneesForum()
-    {
-        // Utiliser l'instance globale de PageForum
-        const forum = window.forumGlobal || new ForumAlliance();
-        try {
-            const contenuSujet = await forum.lireSujetHistoriqueTDC();
-            // Extraire le JSON du contenu du sujet
-            const matchJson = contenuSujet.match(/\{[\s\S]*\}/);
-            if (!matchJson) {
-                return {};
-            }
-            // Décoder les entités HTML (document inerte) avant de parser le JSON
-            return JSON.parse(Utils.texteDe(matchJson[0]));
-        } catch (error) {
-            console.warn("Erreur lors de la lecture des données du forum:", error);
-            return {};
-        }
-    }
-
-    /**
-     * Synchronise l'historique avec le forum
-     * Utilise la méthode optimisée de Forum.js
-     *
-     * @method synchroniserAvecForum
-     * @return {Promise} Promise résolue quand la synchronisation est terminée
-     */
-    async synchroniserAvecForum()
-    {
-        const forum = window.forumGlobal || new ForumAlliance();
-        try {
-            await forum.gererSujetHistoriqueTDC(this._tabHistoTdc);
-        } catch (error) {
-            console.warn("Erreur lors de la synchronisation avec le forum:", error);
         }
     }
 
@@ -184,60 +137,57 @@ class Historique
     }
 
     /**
-     * Sauvegarde finale unique dans localStorage et forum
-     * Les données de la messagerie remplacent TOUJOURS les données existantes
-     *
-     * @private
-     * @method _sauvegarderFinale
-     */
-    _sauvegarderFinale()
-    {
-        try {
-            // Préparer les données finales avec métadonnées
-            const dataFinale = {
-                ...this._tabHistoTdc,
-                timestamp: new Date().toISOString(),
-                serveur: Utils.serveur
-            };
-
-            // Sauvegarder dans localStorage (remplace complètement les données existantes)
-            Utils.ecrireStockage(STOCKAGE.HISTORIQUE, dataFinale);
-
-            // Synchroniser avec le forum si l'option est active (les données de la messagerie remplacent les données du forum)
-            if (Historique.synchronisationForumActive()) {
-                this.synchroniserAvecForum().catch(error => {
-                    console.warn("Erreur lors de la synchronisation finale avec le forum:", error);
-                });
-            }
-
-            // Rafraîchir l'affichage si nécessaire
-            this._rafraichirAffichage();
-        } catch (error) {
-            console.warn("Erreur lors de la sauvegarde finale:", error);
-        }
-    }
-
-    /**
-     * Affiche l'historique dans un conteneur : données enregistrées fusionnées avec celles en mémoire,
-     * HTML inséré, récupération des alliances manquantes lancée, filtres et graphique initialisés.
+     * Affiche l'historique dans un conteneur : l'historique enregistré est chargé une seule fois (fusionné avec celui
+     * en mémoire), puis affiché ; rien n'est refait si ce conteneur affiche déjà ces données (retour sur l'onglet).
+     * Les erreurs sont signalées dans la console : la promesse n'est jamais rejetée.
      *
      * @method afficherDans
      * @param {String|jQuery} conteneur - Sélecteur ou objet jQuery
-     * @return {Historique} this
+     * @return {Promise<Historique>} this, une fois l'historique affiché
      */
-    afficherDans(conteneur)
+    async afficherDans(conteneur)
     {
-        this._conteneur = $(conteneur);
-        this._tabHistoTdc = { ...this._tabHistoTdc, ...this.chargerHistorique() };
-        const vue = new VueHistorique(this);
-        this._conteneur.html(vue.genererHTML(Object.values(this._tabHistoTdc)));
-        Promise.resolve(this._recupererAlliances()).catch((erreur) => console.warn("Erreur lors de la récupération des alliances:", erreur));
-        vue.initialiser();
+        const $conteneur = $(conteneur);
+        try {
+            if (!this._chargement) {
+                this._chargement = this.chargerHistorique().then((enregistre) => {
+                    this._tabHistoTdc = { ...this._tabHistoTdc, ...enregistre };
+                });
+            }
+            await this._chargement;
+            const dejaAffiche = this._conteneur && this._conteneur[0] === $conteneur[0] && this._affiche === this._tabHistoTdc && $conteneur.find("#o_histo").length;
+            if (!dejaAffiche) {
+                this._conteneur = $conteneur;
+                this._rendre();
+            }
+        } catch (erreur) {
+            this._chargement = null;
+            console.warn("Erreur lors de l'affichage de l'historique:", erreur);
+        }
         return this;
     }
 
     /**
-     * Rafraîchit l'affichage de l'historique TDC s'il est visible
+     * Affiche l'historique en mémoire dans this._conteneur : HTML inséré, filtres et graphique initialisés,
+     * alliances manquantes recherchées (une seule fois par instance).
+     *
+     * @private
+     * @method _rendre
+     */
+    _rendre()
+    {
+        this._affiche = this._tabHistoTdc;
+        const vue = new VueHistorique(this);
+        this._conteneur.html(vue.genererHTML(Object.values(this._tabHistoTdc)));
+        if (!this._alliancesCherchees) {
+            this._alliancesCherchees = true;
+            Promise.resolve(this._recupererAlliances()).catch((erreur) => console.warn("Erreur lors de la récupération des alliances:", erreur));
+        }
+        vue.initialiser();
+    }
+
+    /**
+     * Rafraîchit l'affichage de l'historique TDC s'il est visible, avec l'historique en mémoire (sans relire le stockage)
      *
      * @private
      * @method _rafraichirAffichage
@@ -247,28 +197,28 @@ class Historique
         const historique = this._conteneur ? this : (window.historiqueGlobal || this);
         const conteneur = historique._conteneur || $("#o_histo").parent();
         if (conteneur.length && conteneur.is(":visible")) {
-            historique.afficherDans(conteneur);
+            historique._tabHistoTdc = this._tabHistoTdc;
+            historique._chargement = Promise.resolve();
+            historique._conteneur = conteneur;
+            try {
+                historique._rendre();
+            } catch (erreur) {
+                console.warn("Erreur lors de l'affichage de l'historique:", erreur);
+            }
         }
     }
 
     /**
-     * Charge l'historique depuis localStorage
+     * Charge l'historique complet depuis le stockage local (StockageHistorique)
      *
      * @method chargerHistorique
-     * @return {Object} Données d'historique
+     * @return {Promise<Object>} Données d'historique
      */
-    chargerHistorique()
+    async chargerHistorique()
     {
-        try {
-            const data = Utils.lireStockage(STOCKAGE.HISTORIQUE, {});
-            // Retirer les métadonnées pour ne garder que les données TDC
-            const { timestamp, serveur, ...historique } = data;
-            // les données peuvent venir du forum d'alliance (modifiable par d'autres membres) : jamais de HTML
-            return Utils.neutraliser(historique);
-        } catch (error) {
-            console.warn("Erreur lors du chargement de l'historique:", error);
-            return {};
-        }
+        // métadonnées écrites par une version de développement : ignorées
+        const { timestamp, serveur, ...historique } = await StockageHistorique.lire();
+        return historique;
     }
 
     /**
@@ -293,14 +243,18 @@ class Historique
 
         // TDC d'origine : TDC actuel moins tous les événements ; événements groupés par instant
         let tdcOrigine = tdcActuel;
+        let premier = Infinity;
         const groupes = {};
         entrees.forEach((entree) => {
+            const timestamp = new Date(entree.date).getTime();
+            if (timestamp < premier) {
+                premier = timestamp;
+            }
             const serie = serieDe(entree);
             if (!serie) {
                 return;
             }
             tdcOrigine -= serie.signe * (entree.qte || 0);
-            const timestamp = new Date(entree.date).getTime();
             if (!groupes[timestamp]) {
                 groupes[timestamp] = {butin: [], vol: [], chasse: []};
             }
@@ -310,9 +264,9 @@ class Historique
         const resultat = {solde: [], butin: [], vol: [], chasse: [], tdcActuel, tdcOrigine, totalEntrees: entrees.length};
 
         // Point de départ (TDC d'origine), une minute avant le premier événement de l'historique
-        const temps = entrees.map((e) => new Date(e.date).getTime()).filter((t) => !isNaN(t));
-        if (temps.length > 0) {
-            resultat.solde.push([Math.min(...temps) - 60000, tdcOrigine]);
+        // (minimum calculé au fil de l'eau : Math.min(...temps) dépasse la pile au-delà d'environ 100 000 entrées)
+        if (premier !== Infinity) {
+            resultat.solde.push([premier - 60000, tdcOrigine]);
         }
 
         let soldeActuel = tdcOrigine;
@@ -374,12 +328,12 @@ class Historique
      * Obtient les statistiques de l'historique
      *
      * @method getStatistiques
-     * @param {Array} entrees - Entrées à résumer (par défaut : l'historique stocké)
+     * @param {Array} entrees - Entrées à résumer (par défaut : l'historique en mémoire)
      * @return {Object} Statistiques de l'historique
      */
     getStatistiques(entrees = null)
     {
-        const liste = entrees || Object.values(this.chargerHistorique());
+        const liste = entrees || Object.values(this._tabHistoTdc);
         const stats = {
             totalEntrees: liste.length,
             totalButin: 0,
@@ -407,11 +361,6 @@ class Historique
     }
 
 }
-/**
-* Plafond de l'historique stocké (localStorage et forum) : 90 jours, et au plus 2000 entrées (les plus récentes).
-*/
-Historique.DUREE_CONSERVATION = 90 * 24 * 3600 * 1000;
-Historique.NB_MAX_ENTREES = 2000;
 /**
 * Champs écrits par les anciennes versions et jamais relus : retirés des entrées stockées.
 */
@@ -496,18 +445,17 @@ Historique.alleger = function(entree)
     return resultat;
 };
 /**
-* Plafonne l'historique : entrées datées de moins de DUREE_CONSERVATION, au plus NB_MAX_ENTREES (les plus récentes),
-* allégées. Les entrées sans date lisible sont écartées (elles fausseraient la chronologie).
+* Nettoie l'historique, sans aucune limite de durée ni de nombre : toutes les entrées sont gardées indéfiniment,
+* triées de la plus récente à la plus ancienne et allégées. Seules les entrées sans date lisible sont écartées
+* (elles fausseraient la chronologie).
 */
-Historique.plafonner = function(historique, maintenant = Date.now())
+Historique.nettoyer = function(historique)
 {
-    const limite = maintenant - Historique.DUREE_CONSERVATION;
     const resultat = {};
     Object.entries(historique)
         .map(([cle, entree]) => [cle, entree, entree && typeof entree === "object" ? new Date(entree.date).getTime() : NaN])
-        .filter(([cle, entree, temps]) => temps >= limite)
+        .filter(([cle, entree, temps]) => !Number.isNaN(temps))
         .sort((a, b) => b[2] - a[2])
-        .slice(0, Historique.NB_MAX_ENTREES)
         .forEach(([cle, entree]) => {
             resultat[cle] = Historique.alleger(entree);
         });
