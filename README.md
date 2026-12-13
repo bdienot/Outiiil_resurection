@@ -9,7 +9,9 @@ actuelles de Chrome (Manifest V3) et enrichi de nouvelles fonctionnalités. Vers
 2. Dans Chrome, ouvrir `chrome://extensions`, activer le **mode développeur**.
 3. Cliquer sur **Charger l'extension non empaquetée** et choisir le dossier du dépôt.
 
-L'extension ne demande aucune permission en dehors des pages `https://*.fourmizzz.fr`.
+L'extension n'agit que sur les pages `https://*.fourmizzz.fr`. Elle demande aussi les permissions `storage` et
+`unlimitedStorage`, pour conserver l'historique TDC sans limite de taille ; Chrome n'affiche aucun avertissement pour
+ces deux permissions.
 
 ## Nouveautés de ce fork ##
 
