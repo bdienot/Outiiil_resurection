@@ -13,6 +13,10 @@ Cette page de synthèse est accessible en remplacement de l'actuel menu "Aide".
 
 - Ajout d'une liste des membres de l'alliance disponible dans la boite compte plus (toujours visible)
 
+Certaines fonctionnalités (heure du jeu, délais de ressources, infobulles des stocks, affectation par ratio,
+tableau des convois…) sont adaptées de [Toolzzz](https://github.com/GuiEpi/toolzzz) de GuiEpi, autre fork
+d'Outiiil, sous la même licence GPL-3.0.
+
 <br/>
 
 _________________________________________________________________________

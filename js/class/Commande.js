@@ -1,5 +1,6 @@
 /*
- * Commande.js
+ * class/Commande.js
+ * Commande de ressources de l'utilitaire d'alliance : état, validation et rendu.
  * Hraesvelg
  **********************************************************************/
 
@@ -53,156 +54,28 @@ class Commande
         */
         this._derniereMiseAJour = parametres["miseAJour"] || moment();
     }
-    /**
-    *
-    */
-    get id()
-    {
-        return this._id;
-    }
-    /**
-    *
-    */
-    set id(newId)
-    {
-        this._id = newId;
-    }
-    /**
-    *
-    */
-    get dateCommande()
-    {
-        return this._dateCommande;
-    }
-    /**
-    *
-    */
-    set dateCommande(newDate)
-    {
-        this._dateCommande = newDate;
-    }
-    /**
-    *
-    */
-    get dateSouhaite()
-    {
-        return this._dateSouhaite;
-    }
-    /**
-    *
-    */
-    set dateSouhaite(newDate)
-    {
-        this._dateSouhaite = newDate;
-    }
-    /**
-    *
-    */
-    get dateApres()
-    {
-        return this._dateApres;
-    }
-    /**
-    *
-    */
-    set dateApres(newDate)
-    {
-        this._dateApres = newDate;
-    }
-    /**
-    *
-    */
-    get demandeur()
-    {
-        return this._demandeur;
-    }
-    /**
-    *
-    */
-    set demandeur(newJoueur)
-    {
-        this._demandeur = newJoueur;
-    }
-    /**
-    *
-    */
-    get evolution()
-    {
-        return this._evolution;
-    }
-    /**
-    *
-    */
-    set evolution(newEvo)
-    {
-        this._evolution = newEvo;
-    }
-    /**
-    *
-    */
-    get nourriture()
-    {
-        return this._nourriture;
-    }
-    /**
-    *
-    */
-    set nourriture(newNourriture)
-    {
-        this._nourriture = newNourriture;
-    }
-    /**
-    *
-    */
-    get materiaux()
-    {
-        return this._materiaux;
-    }
-    /**
-    *
-    */
-    set materiaux(newMateriaux)
-    {
-        this._materiaux = newMateriaux;
-    }
-    /**
-    *
-    */
-    get etat()
-    {
-        return this._etat;
-    }
-    /**
-    *
-    */
-    set etat(newEtat)
-    {
-        this._etat = newEtat;
-    }
-    /**
-    *
-    */
-    get dernierMiseAJour()
-    {
-        return this._dernierMiseAJour;
-    }
-    /**
-    *
-    */
-    set dernierMiseAJour(newDernier)
-    {
-        this._dernierMiseAJour = newDernier;
-    }
-    /**
-    *
-    */
+    get id() { return this._id; }
+    set id(newId) { this._id = newId; }
+    get dateCommande() { return this._dateCommande; }
+    set dateCommande(newDate) { this._dateCommande = newDate; }
+    get dateSouhaite() { return this._dateSouhaite; }
+    set dateSouhaite(newDate) { this._dateSouhaite = newDate; }
+    get dateApres() { return this._dateApres; }
+    set dateApres(newDate) { this._dateApres = newDate; }
+    get demandeur() { return this._demandeur; }
+    set demandeur(newJoueur) { this._demandeur = newJoueur; }
+    get evolution() { return this._evolution; }
+    set evolution(newEvo) { this._evolution = newEvo; }
+    get nourriture() { return this._nourriture; }
+    set nourriture(newNourriture) { this._nourriture = newNourriture; }
+    get materiaux() { return this._materiaux; }
+    set materiaux(newMateriaux) { this._materiaux = newMateriaux; }
+    get etat() { return this._etat; }
+    set etat(newEtat) { this._etat = newEtat; }
     toUtilitaire()
     {
         return "[" + Object.keys(ETAT_COMMANDE).find(key => ETAT_COMMANDE[key] == this._etat) + "] " + this._demandeur.x + " / " + this._demandeur.y + " / " + EVOLUTION[this._evolution] + " / " + this._materiaux + " / " + this._nourriture + " / " + moment(this._dateSouhaite).format(("D MMM YYYY")) + (this._dateApres ? " / " + moment(this._dateApres).format(("D MMM YYYY")) : "");
     }
-    /**
-    *
-    */
     parseUtilitaire(id, demandeur, etat, infos, dernierConvoi)
     {
         this._id = id;
@@ -216,44 +89,26 @@ class Commande
         this._derniereMiseAJour = moment(dernierConvoi, "D MMM [à] HH[h]mm");
         return this;
     }
-    /**
-    *
-    */
     estHorsTard()
     {
         return moment().diff(moment(this._dateSouhaite), "days") > 0;
     }
-    /**
-    *
-    */
     getAttente()
     {
         return moment().diff(moment(this._dateSouhaite), "days");
     }
-    /**
-    *
-    */
     estTermine()
     {
         return !this._nourriture && !this._materiaux;
     }
-    /**
-    *
-    */
     estTermineRecent()
     {
         return this._derniereMiseAJour.isAfter(moment().subtract(1, 'days'));
     }
-    /**
-    *
-    */
     estAFaire()
     {
         return !(this._etat == ETAT_COMMANDE["Supprimée"] || this._etat == ETAT_COMMANDE["Annulée"] || this._etat == ETAT_COMMANDE["Terminée"] || (this._etat == ETAT_COMMANDE["Nouvelle"] && this._demandeur.pseudo != monProfil.pseudo));
     }
-    /**
-    *
-    */
     estValide()
     {
         if(this._nourriture && this._nourriture < 0)
@@ -266,14 +121,11 @@ class Commande
             return "Date de commencement livraison invalide.";
         return "";
     }
-    /**
-    *
-    */
     toHTML()
     {
         let apres = !this._dateApres || moment().isSameOrAfter(moment(this._dateApres));
         let html = `<tr data="${this._id}">
-            <td>${this._demandeur.getLienFourmizzz()}</a></td><td>${numeral(this._nourriture).format()}</td><td class='right'>${numeral(this._materiaux).format()}</td>
+            <td>${this._demandeur.getLienFourmizzz()}</td><td>${numeral(this._nourriture).format()}</td><td class='right'>${numeral(this._materiaux).format()}</td>
             <td>${moment(this._dateSouhaite).format("D MMM YYYY")}</td>`;
         if(apres){
             let attente = this.getAttente();
@@ -298,13 +150,10 @@ class Commande
             ${(this._demandeur.pseudo == monProfil.pseudo) ? "<td><a id='o_modifierCommande" + this._id + "' href=''><img src='" + IMG_CRAYON + "' alt='modifier'/></a> <a id='o_supprimerCommande" + this._id + "' href=''><img src='" + IMG_CROIX + "' alt='supprimer'/></a></td></tr>" : "<td></td></tr>"}`;
         return html;
     }
-    /**
-    *
-    */
     ajouterEvent(page, utilitaire)
     {
         $("#o_commande" + this._id).click((e) => {
-            let livraison = Math.floor((Utils.ouvrieres - Utils.terrain) * (10 + (monProfil.niveauConstruction[11] / 2))),
+            let livraison = Math.floor((Utils.ouvrieres - Utils.terrain) * Couts.chargeOuvriere()),
                 max = livraison && livraison > Utils.materiaux ? Utils.materiaux : livraison;
             if(this._materiaux < max){
                 $("#input_nbMateriaux").val(numeral(this._materiaux).format());
@@ -339,9 +188,6 @@ class Commande
             return false;
         });
     }
-    /**
-    *
-    */
     ajouteConvoi(convoi)
     {
         // on retire la nourrtiure

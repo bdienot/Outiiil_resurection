@@ -1,5 +1,6 @@
 /*
- * Attaquer.js
+ * page/Attaquer.js
+ * Page ennemie.php (attaque) : attaques en cours, préparation et envoi du flood.
  * Hraesvelg
  **********************************************************************/
 
@@ -17,22 +18,13 @@ class PageAttaquer
         * Accés à la boite compte+
         */
         this._boiteComptePlus = boiteComptePlus;
-        /**
-        *
-        */
-        this._nbAttaque = monProfil.niveauRecherche[6] + 2 - $("#centre").text().split(/- Vous allez attaquer|- Des renforts arrivent/g).length;
-        /**
-        *
-        */
+        this._nbAttaque = Utils.placesRestantes("attaque", $("#centre").text());
         this._cible = new Joueur({pseudo : $("input[name=pseudoCible]").val()});
         /**
         * Armee.
         */
         this._armee = null;
     }
-    /**
-    *
-    */
     executer()
     {
         if($("#tabChoixArmee").length){
@@ -51,11 +43,100 @@ class PageAttaquer
             });
         }
         if(!Utils.comptePlus) this.plus();
+        // après la lecture de l'armée de la page : le pré-remplissage ne doit pas la fausser
+        this.suivreMultiFlood();
         return this;
     }
     /**
+    * Multi-flood préparé dans la boîte d'attaque : prend en compte l'attaque que le joueur vient de valider,
+    * puis pré-remplit le formulaire du jeu avec la suivante (ou propose d'ouvrir la page de sa cible).
+    * Rien n'est envoyé par l'extension : le joueur valide lui-même le formulaire du jeu.
+    * Adapté du multi-flood de Toolzzz (https://github.com/GuiEpi/toolzzz, GPL-3.0, GuiEpi).
     *
+    * @private
+    * @method suivreMultiFlood
     */
+    suivreMultiFlood()
+    {
+        let plan = MultiFlood.lirePlan();
+        if(!plan) return this;
+        const idPage = parseInt(new URLSearchParams(location.search).get("Attaquer")) || 0,
+            bouton = $("input[name='ChoixArmee']").last(), formulaire = bouton.closest("form");
+        // résultat de l'attaque validée juste avant (réponse du jeu affichée sur cette page)
+        if(plan.envoi != null){
+            const attaqueEnvoyee = plan.attaques[plan.envoi];
+            MultiFlood.confirmerEnvoi(plan, !!attaqueEnvoyee && attaqueEnvoyee.idCible == idPage && ($("#centre").text() + " " + $("center").text()).includes("Vos troupes sont en marche"));
+        }
+        const indice = MultiFlood.prochaine(plan), total = plan.attaques.length, validees = plan.attaques.filter((a) => a.statut === "envoyee").length;
+        if(indice < 0){
+            MultiFlood.supprimerPlan();
+            this.afficherBandeauMultiFlood(`Multi-flood terminé : ${total} attaque${total > 1 ? "s" : ""} validée${total > 1 ? "s" : ""}.`, false);
+            return this;
+        }
+        plan.courante = indice;
+        MultiFlood.enregistrerPlan(plan);
+        const attaque = plan.attaques[indice], pseudo = Utils.echapper(attaque.pseudo),
+            entete = `Multi-flood : attaque ${indice + 1}/${total} (n° ${attaque.numeroCible} sur ${pseudo}, ${numeral(attaque.troupes).format()} unités)${validees ? `, ${validees} déjà validée${validees > 1 ? "s" : ""}` : ""}.`;
+        // autre cible, ou formulaire absent : lien vers la page d'attaque de la cible
+        if(attaque.idCible != idPage || !formulaire.length || !$("input[id^='unite']").length){
+            this.afficherBandeauMultiFlood(`${entete} <a href="#" id="o_mfSuivante" data-id="${parseInt(attaque.idCible)}">Ouvrir la page d'attaque de ${pseudo}</a>`);
+            return this;
+        }
+        // pré-remplissage des champs du formulaire du jeu, par nom d'unité
+        const voulu = MultiFlood.unitesParNom(attaque.unites), disponible = this._armee ? this._armee.unite : null, problemes = [], places = {};
+        $("input[id^='unite']").each((i, elt) => {
+            const nom = $(elt).parent().parent().find("td:first").text().trim(), nombre = voulu[nom] || 0, idx = NOM_UNITE.indexOf(nom) - 1;
+            places[nom] = true;
+            $(elt).val(nombre);
+            if(nombre && disponible && idx >= 0 && disponible[idx] < nombre)
+                problemes.push(`${numeral(nombre - disponible[idx]).format()} ${NOM_UNITE[idx + 1]} manquante(s)`);
+        });
+        for(const nom in voulu)
+            if(voulu[nom] && !places[nom])
+                problemes.push(`${numeral(voulu[nom]).format()} ${nom} sans champ sur la page`);
+        if($("#lieu option[value='1']").length) $("#lieu").val("1");
+        this.majStatistique();
+        this.afficherBandeauMultiFlood(`${entete}<br/>L'armée est pré-remplie au terrain de chasse : vérifiez-la puis validez avec le bouton du jeu.${problemes.length ? `<br/><span class="red">Attention : ${Utils.echapper(problemes.join(", "))}. Votre armée a changé depuis le calcul du plan.</span>` : ""}`);
+        // le joueur valide le formulaire du jeu : la page suivante dira si l'attaque est partie
+        // (seulement si l'armée envoyée est bien celle du plan : pas une sonde lancée entre-temps)
+        const surEnvoi = () => {
+            const p = MultiFlood.lirePlan(), conforme = $("input[id^='unite']").toArray().every((elt) => (numeral($(elt).val()).value() || 0) == (voulu[$(elt).parent().parent().find("td:first").text().trim()] || 0));
+            if(p){
+                p.envoi = conforme ? indice : null;
+                MultiFlood.enregistrerPlan(p);
+            }
+        };
+        formulaire.on("submit.o_mf", surEnvoi);
+        bouton.on("click.o_mf", surEnvoi);
+        return this;
+    }
+    /**
+    * Bandeau de suivi du multi-flood, au-dessus du formulaire d'attaque.
+    *
+    * @private
+    * @method afficherBandeauMultiFlood
+    */
+    afficherBandeauMultiFlood(html, avecAbandon = true)
+    {
+        $("#o_mfBandeau").remove();
+        const bandeau = $(`<div id="o_mfBandeau" class="centre ligne_paire">${html}${avecAbandon ? ` - <a href="#" id="o_mfAbandon">Abandonner le multi-flood</a>` : ""}</div>`),
+            formulaire = $("input[name='ChoixArmee']").last().closest("form");
+        if(formulaire.length)
+            formulaire.before(bandeau);
+        else
+            $("#centre").prepend(bandeau);
+        bandeau.on("click", "#o_mfSuivante", (e) => {
+            Utils.naviguer(`ennemie.php?Attaquer=${parseInt($(e.currentTarget).attr("data-id"))}&lieu=1`);
+            return false;
+        });
+        bandeau.on("click", "#o_mfAbandon", () => {
+            MultiFlood.supprimerPlan();
+            $("input[name='ChoixArmee']").off(".o_mf").closest("form").off(".o_mf");
+            bandeau.remove();
+            return false;
+        });
+        return this;
+    }
     extraitArmee()
     {
         let unites = {};
@@ -63,18 +144,18 @@ class PageAttaquer
         return unites;
     }
     /**
-	* Affiche les données de l'armée selectionné.
+    * Affiche les données de l'armée selectionné.
     *
-	* @private
-	* @method majStatistique
+    * @private
+    * @method majStatistique
     */
     majStatistique(armee = null)
     {
-		let tmp = armee ? armee : new Armee({unite : this.extraitArmee()}), html = `<table id="o_tableStatArmee" cellspacing=0>
+        let tmp = armee ? armee : new Armee({unite : this.extraitArmee()}), html = `<table id="o_tableStatArmee" cellspacing=0>
             <tr class="gras centre"><td></td><td>HB</td><td>AB</td></tr>
-            <tr><td>${IMG_VIE}</td><td>${numeral(tmp.getBaseVie()).format()}</td><td>${numeral(tmp.getTotalVie(monProfil.niveauRecherche[1])).format()}</td></tr>
-            <tr><td>${IMG_ATT}</td><td>${numeral(tmp.getBaseAtt()).format()}</td><td>${numeral(tmp.getTotalAtt(monProfil.niveauRecherche[2])).format()}</td></tr>
-            <tr><td>${IMG_DEF}</td><td>${numeral(tmp.getBaseDef()).format()}</td><td>${numeral(tmp.getTotalDef(monProfil.niveauRecherche[2])).format()}</td></tr>
+            <tr><td>${IMG_VIE}</td><td>${numeral(tmp.getBaseVie()).format()}</td><td>${numeral(tmp.getTotalVie(monProfil.niveauRecherche[RECH.BOUCLIER])).format()}</td></tr>
+            <tr><td>${IMG_ATT}</td><td>${numeral(tmp.getBaseAtt()).format()}</td><td>${numeral(tmp.getTotalAtt(monProfil.niveauRecherche[RECH.ARMES])).format()}</td></tr>
+            <tr><td>${IMG_DEF}</td><td>${numeral(tmp.getBaseDef()).format()}</td><td>${numeral(tmp.getTotalDef(monProfil.niveauRecherche[RECH.ARMES])).format()}</td></tr>
             <tr><td><img alt="Nombre" src="images/icone/fourmi.png" height="18"/></td><td colspan="2" class="centre">${numeral(tmp.getSommeUnite()).format()}</td></tr>
             </table>`;
         $("#formulaireChoixArmee fieldset:eq(1)").tooltip({
@@ -84,43 +165,54 @@ class PageAttaquer
             hide : {effect: "fade", duration: 10},
             tooltipClass : "ui-tooltip-right ui-tooltip-brown ui-tooltip-lightBrown"
         }).tooltip("open");
-        $("#formulaireChoixArmee fieldset:eq(1)").on("mouseout focusout", (e) => {e.stopImmediatePropagation();});
+        $("#formulaireChoixArmee fieldset:eq(1)").off("mouseout.o_stat focusout.o_stat").on("mouseout.o_stat focusout.o_stat", (e) => {e.stopImmediatePropagation();});
     }
-    /**
-    *
-    */
     ajouterOption()
     {
         // on deplace le bouton standarf à droite
         $("input[name='ChoixArmee']").unwrap().wrap("<div id='o_btnLancer' class='right'></div>");
         // Ajout du bouton pour la synchro simple
         // Ajout du temps de trajet
-        $("#o_btnLancer").before(`<div id="o_btnSynchro"><button id='o_synchro' class="o_button f_info">Synchroniser</button><button id='o_sonder' class="o_button f_error">Sonder</button></div>`).after(`<p class="centre reduce ligne_paire">Votre armée rentrera le <span id="o_retourArmee" class="gras">${moment().add(monProfil.getTempsParcours2(this._cible), 's').format("D MMM à HH[h]mm[m]ss[s]")}</span> (RC : <span id="o_retourArmeeRC" class="gras">${Utils.roundMinute(monProfil.getTempsParcours2(this._cible)).format("D MMM à HH[h]mm")}</span>).</p>`);
+        const nbSonde = monProfil.parametre["uniteSonde"].valeur,
+            titreSynchro = "Attend le temps nécessaire pour que l'attaque arrive sur une minute pleine (utile pour synchroniser plusieurs attaques avec des alliés).",
+            titreSonde = `Envoie ${Utils.echapper(nbSonde)} unité(s) de la première espèce disponible (réglable dans Préférences → Général), synchronisée sur la minute pleine.`,
+            titreSondeDirect = "Comme Sonder, mais envoie immédiatement, sans attendre la minute pleine.";
+        $("#o_btnLancer").before(`<div id="o_btnSynchro"><button id='o_synchro' class="o_button f_info" title="${titreSynchro}">Synchroniser</button><button id='o_sonder' class="o_button f_error" title="${titreSonde}">Sonder</button><button id='o_sonderDirect' class="o_button f_error" title="${titreSondeDirect}">Sonder direct</button></div>`).after(`<p class="centre reduce ligne_paire">Votre armée rentrera le <span id="o_retourArmee" class="gras">${moment().add(monProfil.getTempsParcours2(this._cible), 's').format("D MMM à HH[h]mm[m]ss[s]")}</span> (RC : <span id="o_retourArmeeRC" class="gras">${Utils.roundMinute(monProfil.getTempsParcours2(this._cible)).format("D MMM à HH[h]mm")}</span>).</p>`);
         $("#o_synchro").click((e) => {
             e.preventDefault();
-            this.lancerSynchro(this._cible.attenteSynchro());
+            $("#o_btnSynchro button").prop("disabled", true);
+            this.lancerSynchro(monProfil.attenteSynchro(this._cible));
             return false;
         });
-        // Bonton de sonde
-        $("#o_sonder").click((e) => {
+        // prépare le formulaire pour une sonde : première espèce disponible × paramètre « Sonde vers l'ennemi »
+        const remplirSonde = () => {
             let premiereUnite = true;
-            e.preventDefault();
-            // on prepare le formulaire pour la sonde
             $("#lieu").val(3);
             for(let i = 1 ; i < 15 ; i++)
                 if($("#unite" + i).length){
                     $("#unite" + i).val(premiereUnite ? monProfil.parametre["uniteSonde"].valeur : 0);
                     premiereUnite = false;
                 }
-            // une sonde est forcement synchro
-            this.lancerSynchro(this._cible.attenteSynchro());
+        };
+        // Sonde synchronisée sur la minute pleine
+        $("#o_sonder").click((e) => {
+            e.preventDefault();
+            $("#o_btnSynchro button").prop("disabled", true);
+            remplirSonde();
+            this.lancerSynchro(monProfil.attenteSynchro(this._cible));
             return false;
         });
+        // Sonde envoyée immédiatement
+        $("#o_sonderDirect").click((e) => {
+            e.preventDefault();
+            $("#o_btnSynchro button").prop("disabled", true);
+            remplirSonde();
+            $("input[name='ChoixArmee']").click();
+            return false;
+        });
+        $("#o_btnSynchro button").tooltip({tooltipClass : "warning-tooltip", position : {my : "center bottom-10", at : "center top"}, hide : {effect : "fade", duration : 10}});
         Utils.incrementTime(monProfil.getTempsParcours2(this._cible), "o_retourArmee", "o_retourArmeeRC");
     }
-    /**
-    *
-    */
     lancerSynchro(attente)
     {
         // Affichage du compte à rebours
@@ -129,25 +221,25 @@ class PageAttaquer
         setTimeout(() => {$("input[name='ChoixArmee']").click();}, attente * 1000);
     }
     /**
-	* Formulaire de lancemenet de flood.
+    * Formulaire de lancemenet de flood.
     *
-	* @private
-	* @method formulaireFlood
-	*/
+    * @private
+    * @method formulaireFlood
+    */
     formulaireFlood()
     {
         let methode = monProfil.parametre["methodeFlood"].valeur;
         $(".simulateur:eq(0)").append(`<fieldset id='o_prepaFlood' class='centre'><legend><span class='titre'>Lanceur de Flood</span></legend>
             <table id='o_simulationFlood' class='o_maxWidth' cellspacing=0>
-			<tr class='gras'><td>Etape</td><td>Troupes</td><td>Supp.*</td><td>Mon Terrain</td><td>${this._cible.pseudo} (${Utils.intToTime(monProfil.getTempsParcours2(this._cible))})</td></tr>
-			<tr><td><select id='o_methodeFlood'><option value='0' ${methode == 0 ? "selected" : ""}>${METHODE_FLOOD[0]}</option><option value='1' ${methode == 1 ? "selected" : ""}>${METHODE_FLOOD[1]}</option><option value='2' ${methode == 2 ? "selected" : ""}>${METHODE_FLOOD[2]}</option><option value='3' ${methode == 3 ? "selected" : ""}>${METHODE_FLOOD[3]}</option></select></td><td colspan="2"></td><td><input value='${Utils.terrain}' size='12' id='o_floodTDCA'/></td><td><input value='${this._cible.terrain}' size='12' id='o_floodTDCB'/></td></tr>
-			<tr><td>Antisonde (<span id="o_pourcentAttaque0">0</span>%)</td><td><input value='0' size='12' id='o_floodAntiSonde'/></td><td></td><td>${numeral(Utils.terrain).format()}</td><td>${numeral(this._cible.terrain).format()}</td></tr>
+            <tr class='gras'><td>Etape</td><td>Troupes</td><td>Supp.*</td><td>Mon Terrain</td><td>${this._cible.pseudo} (${Utils.intToTime(monProfil.getTempsParcours2(this._cible))})</td></tr>
+            <tr><td><select id='o_methodeFlood'>${METHODE_FLOOD.map((nom, i) => `<option value='${i}' ${methode == i ? "selected" : ""}>${nom}</option>`).join("")}</select></td><td colspan="2"></td><td><input value='${Utils.terrain}' size='12' id='o_floodTDCA'/></td><td><input value='${this._cible.terrain}' size='12' id='o_floodTDCB'/></td></tr>
+            <tr><td>Antisonde (<span id="o_pourcentAttaque0">0</span>%)</td><td><input value='0' size='12' id='o_floodAntiSonde'/></td><td></td><td>${numeral(Utils.terrain).format()}</td><td>${numeral(this._cible.terrain).format()}</td></tr>
             <tr class="gras reduce"><td colspan="3"></td><td><span id="o_supprimeAttaque" class="souligne cursor" ${methode == 1 ? "style=display:none;" : ""}>Supprimer une attaque</span></td><td><span id="o_ajouteAttaque" class="souligne cursor" ${methode == 1 ? "style=display:none;" : ""}>Ajouter une attaque</span></td></tr>
             </table>
-            <button id='o_lanceFlood' class='o_marginT15 o_button f_success'>Flooder</button>
+            <button id='o_lanceFlood' type='button' class='o_marginT15 o_button f_success'>Flooder</button>
             <p class="reduce left">* : place les unités restantes sur l'attaque selectionnée.</p>
             </fieldset>`);
-		$("#o_floodTDCA, #o_floodTDCB, #o_floodAntiSonde, input[id^='o_attaque']").spinner({min : 0, numberFormat: "i"});
+        $("#o_floodTDCA, #o_floodTDCB, #o_floodAntiSonde, input[id^='o_attaque']").spinner({min : 0, numberFormat: "i"});
         $("#o_simulationFlood tr:even").addClass("ligne_paire");
         for(let i = 1 ; i < Math.min(4, this._nbAttaque) ; i++) this.ajouterAttaque();
         // Si la methode par defaut est par standard on prepare
@@ -161,35 +253,65 @@ class PageAttaquer
             else
                 $("#o_ajouteAttaque, #o_supprimeAttaque").show();
         });
-        $("#o_floodTDCA").on("input spin", (e, ui) => {
-            let nombre = ui ? ui.value : $(e.currentTarget).spinner("value");
-            $(e.currentTarget).spinner("value", nombre);
-            this.preparerFlood(ui ? ui.value : $(e.currentTarget).spinner("value"), $("#o_floodTDCB").spinner("value"));
-        });
-        $("#o_floodTDCB").on("input spin", (e, ui) => {
-            let nombre = ui ? ui.value : $(e.currentTarget).spinner("value");
-            $(e.currentTarget).spinner("value", nombre);
-            this.preparerFlood($("#o_floodTDCA").spinner("value"), ui ? ui.value : $(e.currentTarget).spinner("value"));
-        });
-        $("#o_floodAntiSonde").on("input spin", (e, ui) => {
-            let nombre = ui ? ui.value : $(e.currentTarget).spinner("value");
-            $(e.currentTarget).spinner("value", nombre);
+        // terrains et antisonde : la valeur saisie (ou celle du spinner) est reprise, puis la simulation refaite
+        $("#o_floodTDCA, #o_floodTDCB, #o_floodAntiSonde").on("input spin", (e, ui) => {
+            $(e.currentTarget).spinner("value", ui ? ui.value : $(e.currentTarget).spinner("value"));
             this.preparerFlood($("#o_floodTDCA").spinner("value"), $("#o_floodTDCB").spinner("value"));
         });
-        $("#o_lanceFlood").click((e) => {this._armee.envoyerFlood(this._cible.id, 0, $("#t:last").attr("name") + "=" + $("#t:last").attr("value"));});
+        $("#o_lanceFlood").click((e) => {
+            this.lancerFlood();
+            return false;
+        });
         $("#o_ajouteAttaque").click((e) => {this.ajouterAttaque();});
         $("#o_supprimeAttaque").click((e) => {this.supprimerAttaque();});
     }
-        /**
-	* Lance une simulation si les données saisies sont correctes.
+    /**
+    * Vérifie la simulation, demande confirmation puis envoie les attaques une par une.
+    */
+    lancerFlood()
+    {
+        if(this._floodEnCours) return this;
+        const floods = this._armee.floods || [], repartition = this._armee.repartition || [], jeton = Utils.jetonFormulaire(), erreurs = [];
+        const nbAttaques = floods.filter((f) => f > 0).length, total = floods.reduce((somme, f) => somme + (f > 0 ? f : 0), 0);
+        const disponible = (this._armee.unite || []).reduce((somme, n) => somme + (n > 0 ? n : 0), 0);
+        if(!(parseInt(this._cible.id) > 0))
+            erreurs.push("la cible est introuvable (API Fourmizzz indisponible ?)");
+        if(!jeton)
+            erreurs.push("le jeton du formulaire d'attaque est introuvable sur la page");
+        if(!nbAttaques)
+            erreurs.push("aucune attaque à lancer");
+        if(floods.some((f) => !Number.isFinite(f) || f < 0) || floods.length != repartition.length || repartition.some((r) => r.some((n) => !Number.isInteger(n) || n < 0)))
+            erreurs.push("la simulation contient des valeurs invalides");
+        if(total > disponible)
+            erreurs.push(`la simulation demande ${numeral(total).format()} unités pour ${numeral(disponible).format()} disponibles`);
+        if(erreurs.length){
+            $.toast({...TOAST_ERROR, text : "Flood impossible : " + erreurs.join(", ") + "."});
+            return this;
+        }
+        if(!confirm(`Lancer ${nbAttaques} attaque(s) sur ${this._cible.pseudo}, soit ${numeral(total).format()} unités ?`))
+            return this;
+        this._floodEnCours = true;
+        $("#o_lanceFlood").prop("disabled", true);
+        // ligne de l'attaque dans le tableau : verte si elle est partie, rouge sinon
+        const surAttaque = (indice, ok) => $("#o_simulationFlood tr:eq(" + (indice + 2) + ")").addClass(ok ? "green" : "red");
+        this._armee.envoyerFlood(this._cible.id, jeton, {pseudoCible : $("input[name=pseudoCible]").val(), surAttaque}).then((erreur) => {
+            if(!erreur) return location.reload();
+            $.toast({...TOAST_ERROR, text : erreur});
+            this._floodEnCours = false;
+            $("#o_lanceFlood").prop("disabled", false);
+        });
+        return this;
+    }
+    /**
+    * Lance une simulation si les données saisies sont correctes.
     *
-	* @private
-	* @method compileDataFlood
-	*/
-	preparerFlood(tdcAtt, tdcCible, bRecup = false)
-	{
+    * @private
+    * @method preparerFlood
+    */
+    preparerFlood(tdcAtt, tdcCible, bRecup = false)
+    {
         // Si la cible est à porter
-		if(tdcCible >= (tdcAtt * 0.5) && tdcCible <= (tdcAtt * 3)){
+        if(tdcCible >= (tdcAtt * 0.5) && tdcCible <= (tdcAtt * 3)){
             let methode = $("#o_methodeFlood").val();
             // on recup les attaques manuellement
             let attaques = new Array();
@@ -205,9 +327,9 @@ class PageAttaquer
             let indSupp = $("input[name='o_suppAttaque']:checked").length ? $("input[name='o_suppAttaque']:checked").attr("id").replace("o_suppAttaque", "") : -1 ;
             let simulation = this._armee.simulerFlood(tdcAtt, tdcCible, methode, attaques, $("#o_attaque1").spinner("value"), (methode == "2" || methode == "3") ? Math.min($("input[id^='o_attaque']").length, this._nbAttaque) : this._nbAttaque, indSupp);
             // mise a jour de l'antisonde
-            let priseMax = Math.floor(tdcCible * 0.2), pourcent = 0;
+            let priseMax = 0, pourcent = 0;
             if(simulation[0]){
-                priseMax = simulation[0] > priseMax ? priseMax : simulation[0];
+                priseMax = Armee.priseTerrain(simulation[0], tdcCible);
                 pourcent = Math.round(priseMax * 100 / tdcCible);
                 tdcAtt += priseMax;
                 tdcCible -= priseMax;
@@ -221,8 +343,7 @@ class PageAttaquer
                 $("#o_attaque" + i).spinner("value", simulation[i]);
                 // Calcule des terrains
                 if(tdcCible >= (tdcAtt * 0.5)){
-                    priseMax = Math.floor(tdcCible * 0.2);
-                    priseMax = simulation[i] > priseMax ? priseMax : simulation[i];
+                    priseMax = Armee.priseTerrain(simulation[i], tdcCible);
                     pourcent = Math.round(priseMax * 100 / tdcCible);
                     tdcAtt += priseMax;
                     tdcCible -= priseMax;
@@ -235,10 +356,7 @@ class PageAttaquer
             for(let i = simulation.length ; i < $("#o_simulationFlood tr").length - 3 ; i++)
                 this.supprimerAttaque();
         }
-	}
-    /**
-    *
-    */
+    }
     ajouterAttaque()
     {
         let nbAttaque = $("input[id^='o_attaque']").length + 1;
@@ -254,8 +372,8 @@ class PageAttaquer
             $("#o_attaque" + nbAttaque).on("input spin", (e, ui) => {
                 this.preparerFlood($("#o_floodTDCA").spinner("value"), $("#o_floodTDCB").spinner("value"), true);
             });
-            $("input[name='o_suppAttaque']").on("change", (e) => {
-                // une seule checkbox peut etre cocher
+            // une seule case peut être cochée (gestionnaire délégué : posé une fois pour toutes les lignes)
+            $("#o_simulationFlood").off("change.o_supp").on("change.o_supp", "input[name='o_suppAttaque']", (e) => {
                 $("input[name='o_suppAttaque']").not(e.currentTarget).prop("checked", false);
                 this.preparerFlood($("#o_floodTDCA").spinner("value"), $("#o_floodTDCB").spinner("value"));
             });
@@ -264,9 +382,6 @@ class PageAttaquer
             if(methode == "2" || methode == "3") this.preparerFlood($("#o_floodTDCA").spinner("value"), $("#o_floodTDCB").spinner("value"));
         }
     }
-    /**
-    *
-    */
     supprimerAttaque()
     {
         // si le nombre d'attaque est de 0
@@ -281,44 +396,14 @@ class PageAttaquer
         }
     }
     /**
-	* Ajoute les fonctionnalités du compte+. Affiche les infos sur l'armée et les fléches dans le tableau des unités.
+    * Ajoute les fonctionnalités du compte+. Affiche les infos sur l'armée et les fléches dans le tableau des unités.
     *
-	* @private
-	* @method plus
-	*/
-	plus()
-	{
-		// Sauvegarde des attaques en cours
-        let listeAttaque = new Array();
-        $("span[id^='attaque_']").each((i, elt) => {
-            if($(elt).prev().find("a").length){ // attaque normale
-                listeAttaque.push({"cible" : $(elt).prev().text(), "exp" : moment().add($(elt).next().text().split(",")[0].split("(")[1], 's')});
-                // Affichage du retour
-                $(elt).after(`<span class='small'> - Retour le ${Utils.roundMinute($(elt).next().text().split(",")[0].split("(")[1]).format("D MMM YYYY à HH[h]mm")}</span>`);
-            }else // renfort
-                $(elt).after(`<span class='small'> - Retour le ${Utils.roundMinute($(elt).next().next().text().split(",")[0].split("(")[1]).format("D MMM YYYY à HH[h]mm")}</span>`);
-        });
-        // Verification si les données sont deja enregistré
-		if(listeAttaque.length) this.saveAttaque(listeAttaque);
-	}
-    /**
-	* Verifie les attaques en cours avec ce qui est sauvegarder.
-    *
-	* @private
-	* @method saveAttaque
-	*/
-	saveAttaque(listeAttaque)
-	{
-        let dataEvo = JSON.parse(localStorage.getItem("outiiil_evolution")) || {};
-        if(!dataEvo.hasOwnProperty("attaque") || dataEvo.attaque.length != listeAttaque.length || dataEvo.attaque[0]["cible"] != listeAttaque[0]["cible"] || listeAttaque[0]["exp"].diff(dataEvo.attaque[0]["exp"], 's') > 1){
-            dataEvo.attaque = listeAttaque;
-            dataEvo.startAttaque = moment();
-            localStorage.setItem("outiiil_evolution", JSON.stringify(dataEvo));
-            if(!Utils.comptePlus && $("#boiteComptePlus").length){
-                this._boiteComptePlus.attaque = dataEvo.attaque;
-                this._boiteComptePlus.startAttaque = dataEvo.startAttaque;
-                this._boiteComptePlus.majAttaque();
-            }
-        }
-	}
+    * @private
+    * @method plus
+    */
+    plus()
+    {
+        // retour des attaques en cours, sauvegardées s'il y en a (même lecture que sur Armee.php)
+        PageArmee.suivreAttaques(this._boiteComptePlus, false);
+    }
 }

@@ -1,112 +1,86 @@
+/*
+ * boite/Dock.js
+ * Dock : barre d'icônes qui ouvre les boîtes de l'outil.
+ * Hraesvelg
+ **********************************************************************/
 /**
 * Classe pour la gestion des différents outils globals à fourmizzz.
 *
-* @class Outil
+* @class Dock
 * @constructor
-* @extends Boite
 */
 class Dock
 {
     constructor()
     {
         /**
-        *
+        * Boites du dock, par valeur de data-boite
         */
-        this._html = `<div id="o_toolbarOutiiil" class="${monProfil.parametre["dockPosition"].valeur == "1" ? "o_toolbarBas" : "o_toolbarDroite"}" ${monProfil.parametre["dockVisible"].valeur == 1 ? "" : "style='display:none'"}>
-            <div id="o_toolbarItem1" class="o_toolbarItem" title="Ponte"><span id="o_itemPonte" style="background-image: url(${IMG_SPRITE_MENU})"/></div>
-            <div id="o_toolbarItem2" class="o_toolbarItem" title="Chasse"><span id="o_itemChasse" style="background-image: url(${IMG_SPRITE_MENU})"/></div>
-            <div id="o_toolbarItem3" class="o_toolbarItem" title="Combat"><span id="o_itemCombat" style="background-image: url(${IMG_SPRITE_MENU})"/></div>
-            <div id="o_toolbarItem4" class="o_toolbarItem" title="Traceur"><span id="o_itemTraceur" style="background-image: url(${IMG_SPRITE_MENU})"/></div>
-            <div id="o_toolbarItem5" class="o_toolbarItem" title="Carte"><span id="o_itemMap" style="background-image: url(${IMG_SPRITE_MENU})"/></div>
-            <div id="o_toolbarItem6" class="o_toolbarItem" title="Préférence"><span id="o_itemParametre" style="background-image: url(${IMG_SPRITE_MENU})"/></div>
+        this._boites = {ponte : new BoitePonte(), chasse : new BoiteChasse(), combat : new BoiteCombat(), traceur : new BoiteTraceur(), map : new BoiteMap(), parametre : new BoiteParametre()};
+        /**
+        * [data-boite, id du span (position dans le sprite, cf. css), infobulle]
+        */
+        const items = [["ponte", "o_itemPonte", "Ponte"], ["chasse", "o_itemChasse", "Chasse"], ["combat", "o_itemCombat", "Combat"], ["traceur", "o_itemTraceur", "Traceur"], ["map", "o_itemMap", "Carte"], ["parametre", "o_itemParametre", "Préférence"]];
+        this._html = `<div id="o_toolbarOutiiil" class="${Dock.estEnBas() ? "o_toolbarBas" : "o_toolbarDroite"}" ${monProfil.parametre["dockVisible"].valeur == 1 ? "" : "style='display:none'"}>
+            ${items.map(([boite, id, titre], i) => `<div id="o_toolbarItem${i + 1}" class="o_toolbarItem" data-boite="${boite}" title="${titre}"><span id="${id}" style="background-image: url(${IMG_SPRITE_MENU})"></span></div>`).join("\n            ")}
             </div>`;
-        /**
-        *
-        */
-        this._boitePonte = new BoitePonte();
-        /**
-        *
-        */
-        this._boiteChasse = new BoiteChasse();
-        /**
-        *
-        */
-        this._boiteCombat = new BoiteCombat();
-        /**
-        *
-        */
-        this._boiteTraceur = new BoiteTraceur();
-        /**
-        *
-        */
-        this._boiteMap = new BoiteMap();
-        /**
-        *
-        */
-        this._boiteParametre = new BoiteParametre();
     }
-	/**
+    /**
     * Affiche la boite.
     *
     * @private
     * @method afficher
     */
-	afficher()
-	{
+    afficher()
+    {
         $("body").append(this._html);
-        $(".o_toolbarDroite .o_toolbarItem").tooltip({
+        $("#o_toolbarOutiiil .o_toolbarItem").tooltip({
             tooltipClass : "warning-tooltip",
             content : function(){return $(this).prop("title");},
-            position : {my : "left+10 center", at : "right center"},
             hide : {effect: "fade", duration: 10}
         });
-        $(".o_toolbarBas .o_toolbarItem").tooltip({
-            tooltipClass : "warning-tooltip",
-            content : function(){return $(this).prop("title");},
-            position : {my : "center top", at : "center bottom+10"},
-            hide : {effect: "fade", duration: 10}
-        });
-        // selon la pref on cache l'element
+        Dock.appliquerPosition();
+        // écran étroit : la barre passe en bas, et revient quand on repasse le seuil
+        Dock._ecranEtroit.addEventListener("change", () => Dock.appliquerPosition());
+        // selon la pref on cache l'element : il apparait quand la souris approche du bord (à moins de 60 px),
+        // seulement au franchissement de ce seuil (pas d'animation relancée à chaque mouvement)
         if(monProfil.parametre["dockVisible"].valeur == "0"){
-            $(document).mousemove((e) => {
-                if(monProfil.parametre["dockPosition"].valeur == "1"){ // boite en bas
-                    if($(window).height() - e.pageY < 60)
-                        $("#o_toolbarOutiiil").slideDown(500);
-                    else
-                        $("#o_toolbarOutiiil").slideUp(500);
-                }else{ // boite à droite
-                    if($(window).width() - e.pageX < 60)
-                        $("#o_toolbarOutiiil").show("slide", {direction : "right"}, 500);
-                    else
-                        $("#o_toolbarOutiiil").hide("slide", {direction : "right"}, 500);
-                }
+            let visible = false;
+            $(document).on("mousemove", (e) => {
+                const enBas = Dock.estEnBas(),
+                    proche = enBas ? $(window).height() - e.clientY < 60 : $(window).width() - e.clientX < 60;
+                if(proche == visible) return;
+                visible = proche;
+                if(enBas)
+                    proche ? $("#o_toolbarOutiiil").slideDown(500) : $("#o_toolbarOutiiil").slideUp(500);
+                else
+                    proche ? $("#o_toolbarOutiiil").show("slide", {direction : "right"}, 500) : $("#o_toolbarOutiiil").hide("slide", {direction : "right"}, 500);
             });
         }
-        // evenement sur le clic d'un item de la boite d'outil
+        // evenement sur le clic d'un item de la boite d'outil : affichage de la boite
         $(".o_toolbarItem").click((e) => {
-            // affichage de la boite
-            switch($(e.currentTarget).find("span").attr("id")){
-                case "o_itemPonte" :
-                    this._boitePonte.afficher();
-                    break;
-                case "o_itemChasse" :
-                    this._boiteChasse.afficher();
-                    break;
-                case "o_itemCombat" :
-                    this._boiteCombat.afficher();
-                    break;
-                case "o_itemTraceur" :
-                    this._boiteTraceur.afficher();
-                    break;
-                case "o_itemMap" :
-                    this._boiteMap.afficher();
-                    break;
-                case "o_itemParametre" :
-                    this._boiteParametre.afficher();
-                    break;
-                default :
-                    break;
-            }
+            const boite = this._boites[$(e.currentTarget).data("boite")];
+            if(boite) boite.afficher();
         });
-	}
+    }
+    /**
+    * Applique la position de la barre (classe et position des infobulles), à l'affichage
+    * comme à chaud quand la préférence change.
+    */
+    static appliquerPosition()
+    {
+        const enBas = Dock.estEnBas(),
+            position = enBas ? {my : "center top", at : "center bottom+10"} : {my : "left+10 center", at : "right center"};
+        $("#o_toolbarOutiiil").toggleClass("o_toolbarBas", enBas).toggleClass("o_toolbarDroite", !enBas).find(".o_toolbarItem").each((i, elt) => {
+            if($(elt).tooltip("instance")) $(elt).tooltip("option", "position", position);
+        });
+    }
+    /**
+    * Position effective : la préférence, sauf sur écran étroit où la barre est forcée en bas.
+    */
+    static estEnBas()
+    {
+        return Dock._ecranEtroit.matches || monProfil.parametre["dockPosition"].valeur == "1";
+    }
 }
+Dock._ecranEtroit = window.matchMedia("(max-width: 768px)");

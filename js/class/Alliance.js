@@ -1,5 +1,6 @@
 /*
- * Alliance.js
+ * class/Alliance.js
+ * Modèle d'une alliance : membres, terrain et portée d'attaque des membres.
  * Hraesvelg
  **********************************************************************/
 
@@ -24,13 +25,7 @@ class Alliance
         * terrain globale de l'alliance
         */
         this._terrain = parametres["terrain"] || -1;
-        /**
-        *
-        */
         this._fourmiliere = parametres["fourmiliere"] || -1;
-        /**
-        *
-        */
         this._technologie = parametres["technologie"] || -1;
         /**
         * liste des joueurs
@@ -39,287 +34,166 @@ class Alliance
         if(parametres.hasOwnProperty("joueurs"))
             for(let pseudo in parametres["joueurs"])
                 this._joueurs[pseudo] = new Joueur(parametres["joueurs"][pseudo]);
-        /**
-        *
-        */
         this._ordreRadar = parametres["ordreRadar"] || 0;
-        /**
-        *
-        */
         this._sujetForum = parametres["sujetForum"] || -1;
     }
-    /**
-    *
-    */
-    get tag()
-    {
-        return this._tag;
-    }
-    /**
-    *
-    */
-    set tag(newTag)
-    {
-        this._tag = newTag;
-    }
-    /**
-    *
-    */
-    get nom()
-    {
-        return this._nom;
-    }
-    /**
-    *
-    */
-    set nom(newNom)
-    {
-        this._nom = newNom;
-    }
-    /**
-    *
-    */
-    get terrain()
-    {
-        return this._terrain;
-    }
-    /**
-    *
-    */
-    set terrain(newTerrain)
-    {
-        this._terrain = newTerrain;
-    }
-    /**
-    *
-    */
-    get joueurs()
-    {
-        return this._joueurs;
-    }
-    /**
-    *
-    */
-    set joueurs(newJoueurs)
-    {
-        this._joueurs = newJoueurs;
-    }
-    /**
-    *
-    */
-    get ordreRadar()
-    {
-        return this._ordreRadar;
-    }
-    /**
-    *
-    */
-    set ordreRadar(newOrdre)
-    {
-        this._ordreRadar = newOrdre;
-    }
-    /**
-    *
-    */
-    get sujetForum()
-    {
-        return this._sujetForum;
-    }
-    /**
-    *
-    */
-    set sujetForum(newSujet)
-    {
-        this._sujetForum = newSujet;
-    }
-    /**
-    *
-    */
+    get tag() { return this._tag; }
+    set tag(newTag) { this._tag = newTag; }
+    get nom() { return this._nom; }
+    set nom(newNom) { this._nom = newNom; }
+    get terrain() { return this._terrain; }
+    set terrain(newTerrain) { this._terrain = newTerrain; }
+    get joueurs() { return this._joueurs; }
+    set joueurs(newJoueurs) { this._joueurs = newJoueurs; }
+    get ordreRadar() { return this._ordreRadar; }
+    set ordreRadar(newOrdre) { this._ordreRadar = newOrdre; }
+    get sujetForum() { return this._sujetForum; }
+    set sujetForum(newSujet) { this._sujetForum = newSujet; }
     calculTerrain()
     {
         this._terrain = Object.keys(this._joueurs).reduce((acc, key) => {return acc + this._joueurs[key].terrain;}, 0);
         return this._terrain;
     }
-    /**
-    *
-    */
     calculTechnologie()
     {
         this._technologie = Object.keys(this._joueurs).reduce((acc, key) => {return acc + this._joueurs[key].technologie;}, 0);
         return this._technologie;
     }
-    /**
-    *
-    */
     calculFourmiliere()
     {
         this._fourmiliere = Object.keys(this._joueurs).reduce((acc, key) => {return acc + this._joueurs[key].fourmiliere;}, 0);
         return this._fourmiliere;
     }
     /**
+    * Lit les membres du tableau #tabMembresAlliance de la page (alliance.php?Membres ou classementAlliance.php)
+    * et, sans Compte+, remplace le terrain des joueurs attaquables par un lien d'attaque et marque ceux qui peuvent nous attaquer.
+    * Colonnes à partir de celle du pseudo : pseudo, défense, terrain, attaque, technologie, fourmilière.
     *
+    * @param {Integer} colonnePseudo indice de la colonne du pseudo (3 sur alliance.php, 2 sur classementAlliance.php)
     */
+    lireTableauMembres(colonnePseudo)
+    {
+        const joueurs = {};
+        $("#tabMembresAlliance tr:gt(0)").each((i, elt) => {
+            const cellule = (decalage) => $(elt).find(`td:eq(${colonnePseudo + decalage})`), pseudo = cellule(0).text();
+            joueurs[pseudo] = new Joueur({
+                pseudo : pseudo,
+                terrain : numeral(cellule(2).text()).value(),
+                fourmiliere : ~~(cellule(5).text()),
+                technologie : ~~(cellule(4).text())
+            });
+            if(!Utils.comptePlus && !joueurs[pseudo].estJoueurCourant()){
+                if(joueurs[pseudo].estAttaquable())
+                    cellule(3).html(Joueur.lienAttaque(pseudo));
+                if(joueurs[pseudo].estAttaquant())
+                    cellule(1).html(IMG_DEF);
+            }
+        });
+        this._joueurs = joueurs;
+        Joueur.activerLiensAttaque();
+        return this;
+    }
     toJSON()
     {
         return {tag : this._tag, joueurs : this._joueurs, terrain : this._terrain, technologie : this._technologie, fourmiliere : this._fourmiliere, ordreRadar : this._ordreRadar, sujetForum : this._sujetForum};
     }
     /**
-	* Récupére la description d'une alliance.
+    * Récupére les membres d'une alliance depuis l'export public de l'API.
     *
-	* @private
-	* @method getDescription
-	*/
-    getDescription()
-    {
-        return $.ajax({url : "http://" + Utils.serveur + ".fourmizzz.fr/classementAlliance.php?alliance=" + this._tag});
-    }
-    /**
-    *
+    * @method getMembres
+    * @return {Promise<Array>} joueurs de l'export ({pseudo, x, y, field, ...}), triés par terrain décroissant.
     */
-    getHistorique(id)
+    getMembres()
     {
-        // Récuperation des données
-		$.get("http://outiiil.fr/fzzz/" + Utils.serveur + "/team/" + this._tag, (data) => {
-			// Creation du graphique
-            let donnees = JSON.parse(data);
-			let chart = new Highcharts.Chart({
-				chart : {
-					renderTo : id,
-					type : "spline",
-					backgroundColor : null,
-					height : 320
-				},
-                data : {
-                    csv : donnees.message,
-                    itemDelimiter: ';',
-                    firstRowAsNames : false
-                },
-				title : {text: ''},
-				credits : {enabled : false},
-				tooltip : {
-					crosshairs : [true],
-					formatter : function(){
-						let s = Highcharts.dateFormat("%A %e %b", this.x);
-						$.each(this.points, function(){s += "<br/><span style='color:" + this.series.color + "'>\u25CF</span> " + this.series.name + ": <b>" + numeral(this.y).format() + "</b>";});
-						return s;
-					},
-					shared : true,
-					useHTML : true
-				},
-                plotOptions : {
-                    series : {
-                        marker : {
-                            radius : 3
-                        }
-                    }
-                },
-				xAxis : {
-					lineColor : "#333333",
-					labels : {style : {color : "#222222"}},
-                    min : moment().subtract(30, "days").valueOf()
-				},
-				yAxis : {
-					lineColor : "#333333",
-					gridLineColor : "#333333",
-					labels : {align : "left", x : 0, y : -2, style : {color : "#222222"}},
-                    title : {text : null}
-				},
-				series : [
-                    {name : "Membre", color : "#013ADF", visible : false},
-					{name : "Terrain", color : "#21610B", type : "areaspline"},
-					{name : "Fourmilière", color : "#DF7401", type : "areaspline", visible : false},
-					{name : "Technologie", color : "#FF0000", type : "areaspline", visible : false}
-				]
-			});
-
-			$("span[id^=o_selectHisto]").click((e) => {
-				let chart = $("#o_chartAlliance").highcharts(), histo = $(e.currentTarget).attr("data");
-				$("span[id^=o_selectHisto]").removeClass("active");
-				$(e.currentTarget).addClass("active");
-				if(histo == "all")
-					chart.xAxis[0].update({min : moment("2016-01-01").valueOf()});
-				else
-					chart.xAxis[0].update({min : moment().subtract(histo, "days").valueOf()});
-                $("#o_bouton_range span.active").addClass("ligne_paire");
-                $("#o_bouton_range span:not(.active)").removeClass("ligne_paire");
-			});
-		});
-        return this;
+        return ApiFourmizzz.membres(this._tag);
     }
-    /**
-    *
-    */
-    getLigneRadar(radar, id, indice)
-    {
-        $(id).append(`<tr id="o_item_${indice}" class="lien"><td><a id="o_maj_${this._tag}" class='o_actualiser' href=""><img src="${IMG_ACTUALISER}" alt="rang" height="20"/></a></td><td class="left"><a class="gras" href="classementAlliance.php?alliance=${this._tag}">${this._tag}</a></td><td id="o_terrain_${this._tag}" class="right reduce" title="">${numeral(this._terrain).format()}</td></tr>`);
-        // event
-        $("#o_maj_" + this._tag).click((e) => {
-            let oldTerrain = numeral($("#o_terrain_" + this._tag).text()).value();
-            $({deg : 0}).animate({deg : 360}, {duration : 600, step : (now) => {$(e.currentTarget).find("img").css({transform: "rotate(" + now + "deg)"});}});
-            this.getDescription().then((data) => {
-                this._terrain = 0;
-				$(data).find("#tabMembresAlliance tr:gt(0)").each((i, elt) => {this._terrain += numeral($(elt).find("td:eq(4)").text()).value();});
-                let diff = this._terrain - oldTerrain;
-                if(diff){
-                    $("#o_terrain_" + this._tag).text(numeral(this._terrain).format())
-                        .effect("highlight", {color : (diff > 0 ? "#458D58" : "#8D4545")}, 1000)
-                        .attr("title", numeral(diff).format())
-                        .tooltip({
-                            position : {my : "left+10 center", at : "right center"},
-                            content : `<span class='${diff > 0 ? "green_light" : "red_xlight"}'>${diff > 0 ? "+ " + $("#o_terrain_" + this._tag).attr("title") : $("#o_terrain_" + this._tag).attr("title")} cm²</span>`,
-                            hide : {effect: "fade", duration: 10},
-                            tooltipClass : "warning-tooltip ui-tooltip-right"
-                        }).tooltip("open");
-                    radar.sauvegarder();
-                }
-            });
-            return false;
-        });
-        return this;
-    }
-    /**
-    *
-    */
     static rechercher(elt)
     {
-        return $.ajax({
-            type : "post",
-            url : "http://" + Utils.serveur + ".fourmizzz.fr/classementAlliance.php",
-            data : {
-                "requete" : elt,
-                "recherche" : 1,
-                "prioriteRecherche" : "alliance"
-            }
-        });
+        // recherche dans l'export public de l'API (résultat interprété par Utils.extraitRecherche)
+        return ApiFourmizzz.rechercher(elt);
     }
 
     /**
      * Récupère les membres de l'alliance depuis alliance.php
      */
-    static recupererMembres()
+    static recupererMembres(forcer = false)
     {
         const defer = $.Deferred();
-        
-        $.post(`http://${Utils.serveur}.fourmizzz.fr/alliance.php?Membres`, {
+        // pas plus d'une mise à jour par heure (appelé à chaque chargement de page)
+        if (!forcer) {
+            try {
+                const cache = Utils.lireStockage(STOCKAGE.ALLIANCE, {});
+                if (cache.membres && cache.timestamp && Date.now() - new Date(cache.timestamp).getTime() < 3600 * 1000) {
+                    defer.resolve(cache.membres);
+                    return defer.promise();
+                }
+            } catch (e) {}
+        }
+        // la page alliance.php donne l'activité des membres ; si elle n'est pas accessible on se replie sur l'API
+        Alliance._recupererMembresPage().then((membres) => defer.resolve(membres), (erreur) => {
+            Alliance.recupererMembresApi().then((membres) => defer.resolve(membres), () => defer.reject(erreur));
+        });
+        return defer.promise();
+    }
+
+    /**
+     * Récupère les membres de l'alliance depuis l'export public de l'API (sans l'activité des membres).
+     */
+    static async recupererMembresApi()
+    {
+        const tag = Utils.alliance;
+        if (!tag) throw new Error("Le joueur n'a pas d'alliance");
+        const membres = {};
+        for (const joueur of await ApiFourmizzz.membres(tag)) {
+            const membre = {
+                pseudo: joueur.pseudo,
+                rang: joueur.grade || "",
+                terrain: joueur.field,
+                etat: joueur.isBanned ? "Bannie" : (joueur.onHoliday ? "Vacances" : ""),
+                colo: joueur.masterPlayerId ? "<span title='Colonisé'>⛓</span> " : "",
+                technologie: joueur.technologyScore,
+                fourmiliere: joueur.buildingScore,
+                defense: false,
+                attaque: false
+            };
+            const terrainJoueur = parseInt(monProfil.terrain);
+            if (terrainJoueur > 0) {
+                membre.defense = Joueur.estAPortee(joueur.field, terrainJoueur);
+                membre.attaque = Joueur.estAPortee(terrainJoueur, joueur.field);
+            }
+            membres[joueur.pseudo] = membre;
+        }
+        Utils.ecrireStockage(STOCKAGE.ALLIANCE, {membres: membres, timestamp: new Date().toISOString(), source: "api"});
+        return membres;
+    }
+
+    /**
+     * Récupère les membres de l'alliance depuis la page alliance.php
+     */
+    static _recupererMembresPage()
+    {
+        const defer = $.Deferred();
+
+        $.post(`${location.origin}/alliance.php?Membres`, {
             xajax: "membre",
             xajaxr: new Date().getTime()
         }, function(data) {
             try {
                 const page = $(data).find('cmd[t="alliance"]').html();
-                
+
                 if (!page) {
                     defer.reject("Aucune page trouvée");
                     return;
                 }
-                
+
                 const membres = Alliance.analyserMembres(page);
-                
+
                 // Sauvegarder dans localStorage
-                localStorage.setItem("outiiil_alliance", JSON.stringify({
+                Utils.ecrireStockage(STOCKAGE.ALLIANCE, {
                     membres: membres,
                     timestamp: new Date().toISOString()
-                }));
-                
+                });
+
                 defer.resolve(membres);
             } catch (error) {
                 console.warn("Erreur lors de la récupération des membres d'alliance:", error);
@@ -329,7 +203,7 @@ class Alliance
             console.warn("Erreur AJAX:", status, error);
             defer.reject(error);
         });
-        
+
         return defer.promise();
     }
 
@@ -342,7 +216,8 @@ class Alliance
         const headers = [];
 
         // Récupérer les en-têtes
-        $(pageHtml).find('#tabMembresAlliance th').each(function(index, item) {
+        const page = typeof pageHtml === "string" ? Utils.parseHtml(pageHtml) : $(pageHtml);
+        page.find('#tabMembresAlliance th').each(function(index, item) {
             if ($(item).html() !== "") {
                 headers[index] = $(item).text();
             } else {
@@ -353,16 +228,16 @@ class Alliance
         headers.splice(6, 0, 'new');
 
         // Analyser chaque ligne de membre
-        const trElements = $(pageHtml).find('#tabMembresAlliance tr').has('td');
-        
+        const trElements = page.find('#tabMembresAlliance tr').has('td');
+
         trElements.each(function(rowIndex, row) {
             const arrayItem = {};
             arrayItem.colo = "";
-            
+
             $('td', $(row)).each(function(index, item) {
                 const cont = $(item).html();
                 const text = $(item).text();
-                
+
                 if (cont.match(/Colonisé/)) {
                     arrayItem.colo = cont;
                 } else if (cont.match(/Actif/)) {
@@ -399,10 +274,11 @@ class Alliance
 
             // Calculer les possibilités d'attaque/défense
             if (ligne.Terrain && monProfil.terrain) {
-                const terrainMembre = parseInt(ligne.Terrain);
+                // cellule HTML « 12 345 » : texte lu avec numeral (parseInt s'arrêtait à l'espace : 12)
+                const terrainMembre = numeral(Utils.texteDe(ligne.Terrain)).value();
                 const terrainJoueur = parseInt(monProfil.terrain);
-                membre.defense = 0.5 * terrainMembre + 1 <= terrainJoueur && 3 * terrainMembre - 1 >= terrainJoueur;
-                membre.attaque = terrainMembre >= 0.5 * terrainJoueur + 1 && terrainMembre <= 3 * terrainJoueur - 1;
+                membre.defense = Joueur.estAPortee(terrainMembre, terrainJoueur);
+                membre.attaque = Joueur.estAPortee(terrainJoueur, terrainMembre);
             }
 
             membres[membre.pseudo] = membre;
@@ -417,7 +293,7 @@ class Alliance
     static chargerMembres()
     {
         try {
-            const data = JSON.parse(localStorage.getItem("outiiil_alliance")) || {};
+            const data = Utils.lireStockage(STOCKAGE.ALLIANCE, {});
             return data.membres || {};
         } catch (error) {
             console.warn("Erreur lors du chargement des membres d'alliance:", error);
@@ -435,29 +311,29 @@ class Alliance
             if ($('body').text().includes('Session expirée') || $('body').text().includes('Merci de vous reconnecter')) {
                 return {};
             }
-            
+
             // Chercher le tableau des membres directement
             const tableMembres = $('#tabMembresAlliance');
-            
+
             if (tableMembres.length === 0) {
                 return {};
             }
-            
+
             const membres = Alliance.analyserMembres(tableMembres[0].outerHTML);
-            
+
             // Sauvegarder dans localStorage
-            localStorage.setItem("outiiil_alliance", JSON.stringify({
+            Utils.ecrireStockage(STOCKAGE.ALLIANCE, {
                 membres: membres,
                 timestamp: new Date().toISOString()
-            }));
-            
+            });
+
             // Rafraîchir l'affichage si ComptePlus est disponible
             if (window.boiteComptePlus && typeof window.boiteComptePlus.afficherMembresAlliance === 'function') {
                 setTimeout(() => {
                     window.boiteComptePlus.afficherMembresAlliance();
                 }, 100);
             }
-            
+
             return membres;
         } catch (error) {
             console.warn("Erreur lors de la mise à jour depuis la page:", error);

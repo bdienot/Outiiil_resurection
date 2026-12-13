@@ -1,130 +1,69 @@
 /*
- * TraceurAlliance.js
+ * class/TraceurAlliance.js
+ * Traceur des alliances : variations de membres et de terrain.
  * Hraesvelg
  **********************************************************************/
 
 /**
-* Classe de gestion du traceur des alliances
+* Classe de gestion du traceur des alliances.
+*
+* Alliances suivies : les 100 premières au terrain, la sienne et celles avec qui elle a un pacte ou une guerre.
 *
 * @class TraceurAlliance
 */
 class TraceurAlliance extends Traceur
 {
-    /**
-    *
-    */
-    constructor(etat = false, intervalle = 5)
+    constructor(etat = false)
     {
-        super(1, etat, intervalle, 1);
+        super("alliances", etat);
     }
     /**
-    *
+    * Compare deux exports alliances et renvoie les évènements [date, sujet, texte].
     */
-    getClassement(numeroPage)
+    analyser(ancien, nouveau, date)
     {
-        return $.ajax({
-            type : "get",
-            url : "http://" + Utils.serveur + ".fourmizzz.fr/classement2.php",
-            data : {
-                "changer_classement" : "ok",
-                "type_classement" : "alliance_total",
-                "league" : 0,
-                "critere" : "terrain",
-                "page" : numeroPage
-            }
-        });
-    }
-    /**
-    *
-    */
-    getInformation()
-    {
-        return $.get(`http://outiiil.fr/fzzz/${Utils.serveur}/event/team`);
-    }
-    /**
-    *
-    */
-    tracer()
-    {
-        // si le traceur est actif
-        if(this._etat){
-            let tempsMAJ = this.getTempsAvantMAJ();
-            if(!tempsMAJ){
-                // mise à jour du timer directement pour eviter les doubles envois (multionglet, multifenetre)
-                localStorage.setItem("outiiil_traceur_" + this._type, moment().add(this._intervalle, 'm').format("DD-MM-YYYY HH:mm:ss"));
-                // recupérer des données
-                this.getClassement(1).then((data) => {
-                    this._data = {};
-                    $("<div/>").append(data["tableau_classement"]).find("tr:gt(0)").each((i, elt) => {
-                        // on enregistre un tablea avec [alliance, terrain, construction, recherche, trophée]
-                        this._data[$(elt).find("td:eq(1)").text()] = numeral($(elt).find("td:eq(2)").text()).value() + ";" + numeral($(elt).find("td:eq(3)").text()).value() + ";" + numeral($(elt).find("td:eq(4)").text()).value() + ";" + numeral($(elt).find("td:eq(5)").text()).value() + ";" + ~~$(elt).find("td:eq(6)").text();
-                    });
-                    // on poste les données sur l'utilitaire
-                    this.envoyerData().then((data) => {
-                        let donnees = JSON.parse(data);
-                        if(donnees.error == "0"){
-                             $.toast({...TOAST_INFO, text : "Traceur alliance mis à jour"});
-                            // lancement de la boucle
-                            setTimeout(() => {this.tracer();}, this._intervalle * 60000);
-                        }else
-                            $.toast({...TOAST_ERROR, text : donnees.message});
-                    }, (jqXHR, textStatus, errorThrown) => {
-                        $.toast({...TOAST_ERROR, text : "Une erreur réseau a été rencontrée lors de la sauvegarde des données du traceur."});
-                    });
-                }, (jqXHR, textStatus, errorThrown) => {
-                    $.toast({...TOAST_ERROR, text : "Une erreur réseau a été rencntrée lors de la récupération du classement alliance."});
-                });
-            }else{
-                setTimeout(() => {this.tracer();}, tempsMAJ * 1000);
+        const evenements = [], avant = new Map(ancien.map((a) => [a.tag, a])), apres = new Map(nouveau.map((a) => [a.tag, a]));
+        const suivis = new Set(), monAlliance = Utils.alliance;
+        for(const liste of [ancien, nouveau])
+            liste.slice().sort((a, b) => b.totalField - a.totalField).slice(0, TraceurAlliance.NB_SUIVIES).forEach((a) => suivis.add(a.tag));
+        if(monAlliance){
+            suivis.add(monAlliance);
+            for(const alliance of [avant.get(monAlliance), apres.get(monAlliance)]){
+                if(!alliance) continue;
+                alliance.diplomacy.pacts.forEach((p) => suivis.add(p.tag));
+                alliance.diplomacy.wars.forEach((tag) => suivis.add(tag));
             }
         }
-        return this;
+        for(const tag of suivis){
+            const a = avant.get(tag), n = apres.get(tag), sujet = Traceur.alliance(tag);
+            if(!a && !n) continue;
+            if(!n){
+                evenements.push([date, sujet, `Alliance dissoute (${a.playersCount} membre(s))`]);
+                continue;
+            }
+            if(!a){
+                evenements.push([date, sujet, `Nouvelle alliance : ${Utils.echapper(n.name)} (${n.playersCount} membre(s))`]);
+                continue;
+            }
+            if(a.name != n.name)
+                evenements.push([date, sujet, `Change de nom : ${Utils.echapper(a.name)} → ${Utils.echapper(n.name)}`]);
+            if(a.playersCount != n.playersCount)
+                evenements.push([date, sujet, `Membres : ${Traceur.variation(n.playersCount - a.playersCount)} (${a.playersCount} → ${n.playersCount})`]);
+            if(a.totalField != n.totalField)
+                evenements.push([date, sujet, `Terrain : ${Traceur.variation(n.totalField - a.totalField)} cm² (${numeral(n.totalField).format()})`]);
+            // diplomatie
+            const guerresAvant = new Set(a.diplomacy.wars), guerresApres = new Set(n.diplomacy.wars);
+            for(const cible of guerresApres) if(!guerresAvant.has(cible)) evenements.push([date, sujet, `Déclare la guerre à ${Traceur.alliance(cible)}`]);
+            for(const cible of guerresAvant) if(!guerresApres.has(cible)) evenements.push([date, sujet, `Fin de la guerre contre ${Traceur.alliance(cible)}`]);
+            const pactesAvant = new Map(a.diplomacy.pacts.map((p) => [p.tag, p])), pactesApres = new Map(n.diplomacy.pacts.map((p) => [p.tag, p]));
+            for(const [cible, pacte] of pactesApres) if(!pactesAvant.has(cible)) evenements.push([date, sujet, `Nouveau pacte avec ${Traceur.alliance(cible)} : ${Utils.echapper(pacte.name)}`]);
+            for(const [cible, pacte] of pactesAvant) if(!pactesApres.has(cible)) evenements.push([date, sujet, `Fin du pacte avec ${Traceur.alliance(cible)} : ${Utils.echapper(pacte.name)}`]);
+        }
+        return evenements;
     }
-    /**
-    *
-    */
     afficher(id)
     {
-        $(id).append(`<table id='o_infosTraceurAlliance'><thead style="background-color:${monProfil.parametre["couleur2"].valeur}"><tr><th>Date</th><th>Tag</th><th>Evènement</th></tr></thead></table>`);
-        $("#o_infosTraceurAlliance").DataTable({
-            bInfo : false,
-            bAutoWidth : false,
-            dom : "Bfrtip",
-            buttons : ["copyHtml5", "csvHtml5", "excelHtml5"],
-            order : [[0, "desc"]],
-            pageLength: 25,
-            responsive : true,
-            language : {
-                zeroRecords : "Aucune information trouvée",
-                infoEmpty : "Aucun enregistrement",
-                infoFiltered : "(Filtré par _MAX_ enregistrements)",
-                search : "Rechercher : ",
-                paginate : {
-                    previous : "Préc.",
-                    next : "Suiv."
-                }
-            },
-            rowCallback : (row, data, index) => {
-                $(row).css("background-color", index % 2 == 0 ? "inherit" : monProfil.parametre["couleur2"].valeur);
-            },
-            drawCallback : (settings) => {
-                $(".o_content a, .o_content table, .o_content label").css("color", monProfil.parametre["couleurTexte"].valeur);
-            }
-        });
-        this.getInformation().then((data) => {
-            let rows = new Array(), info = null, donnees = JSON.parse(data);
-            if(donnees.error == "0"){
-                for(let line of donnees.message.split("\n")){
-                    if(line){
-                        info = line.split(", ");
-                        rows.push($(`<tr><td>${info[0]}</td><td>${this.parseAlliance(info[1])}</td><td>${this.parseAlliance(info[2])}</td></tr>`)[0]);
-                    }
-                }
-                $("#o_infosTraceurAlliance").DataTable().clear().rows.add(rows).draw();
-            }
-        }, (jqXHR, textStatus, errorThrown) => {
-            return false;
-        });
-        return this;
+        return super.afficher(id, "Tag");
     }
 }
+TraceurAlliance.NB_SUIVIES = 100;

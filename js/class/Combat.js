@@ -1,14 +1,14 @@
 /*
- * RapportCombat.js
+ * class/Combat.js
+ * Rapport de combat : analyse tour par tour, pertes, XP et rendu (messagerie, forum).
  * Hraesvelg
  **********************************************************************/
 
 /**
-* Classe de fonction pour l'analyse d'un rapport de combat, herite des fonctions de la classe Rapport.
+* Analyse d'un rapport de combat et simulation d'un combat.
 *
 * @class Combat
 * @constructor
-* @extends Rapport
 */
 class Combat
 {
@@ -47,15 +47,15 @@ class Combat
         /**
         * armée du joueur 1 correspondant au vous
         */
-		this._armeeAv = parametres["attaquant"] || new Armee();
+        this._armeeAv = parametres["attaquant"] || new Armee();
         /**
         * armee du joueur 1 aprés combat
         */
-		this._armeePe = null;
+        this._armeePe = null;
         /**
         * armée du joueur 1 aprés combat avec xp
         */
-		this._armeeAp = null;
+        this._armeeAp = null;
         /**
         * defenseur dans le combat
         */
@@ -64,9 +64,6 @@ class Combat
         * pour l'analyse on peut calculer plusieurs solutions de bonus
         */
         this._defenseurBonusLieu = new Array();
-        /**
-        *
-        */
         this._defenseurTDP = new Array();
         /**
         * arméee du joueur 2 avant combat
@@ -75,193 +72,68 @@ class Combat
         /**
         * armée du joueur 2 aprés combat
         */
-		this._armeeEnnemieAp = null;
-        /**
-        *
-        */
+        this._armeeEnnemieAp = null;
         this._tour = new Array();
     }
+    get lieu() { return this._lieu; }
+    set lieu(newLieu) { this._lieu = newLieu; }
+    get position() { return this._pointDeVue; }
+    set position(newPosition) { this._pointDeVue = newPosition; }
+    get attaquant() { return this._attaquant; }
+    set attaquant(newJoueur) { this._attaquant = newJoueur; }
+    get defenseur() { return this._defenseur; }
+    set defenseur(newJoueur) { this._defenseur = newJoueur; }
+    get armee1() { return this._armeeAv; }
+    set armee1(newArmee) { this._armeeAv = newArmee; }
+    get armee1Ap() { return this._armeeAp; }
+    set armee1Ap(newArmee) { this._armeeAp = newArmee; }
+    get armee2() { return this._armeeEnnemieAv; }
+    set armee2(newArmee) { this._armeeEnnemieAv = newArmee; }
+    get armee2Ap() { return this._armeeEnnemieAp; }
+    set armee2Ap(newArmee) { this._armeeEnnemieAp = newArmee; }
+    get bonusDefenseur() { return this._defenseurBonusLieu; }
+    set bonusDefenseur(newBonus) { this._defenseurBonusLieu = newBonus; }
     /**
+    * Calcule le niveau d'armes en fonction des degats.
     *
+    * @private
+    * @method calculerArmes
+    * @param {Integer} fdf de base
+    * @param {Integer} fdf avec bonus
+    * @return {Integer} le niveau d'armes
     */
-    get lieu()
+    calculerArmes(base, bonus)
     {
-        return this._lieu;
+        return Math.round(bonus / base * 10);
     }
     /**
+    * Calcule le niveau du bouclier.
     *
+    * @private
+    * @method calculerBouclier
+    * @param {Integer} degat
+    * @param {Object} armee1
+    * @param {Object} armee2
+    * @return {Integer} le niveau de bouclier
     */
-    set lieu(newLieu)
+    calculerBouclier(degat, armee1, armee2)
     {
-        this._lieu = newLieu;
+        let viePerdue = armee1.getBaseVie() - armee2.getBaseVie();
+        return viePerdue ? Math.round(((degat - viePerdue) / viePerdue) * 10) : -1;
     }
     /**
+    * Calcule le bonus vie selon le lieu.
     *
+    * @private
+    * @method calculerBouclierLieu
+    * @param {Integer} degat
+    * @param {Object} armee1
+    * @param {Object} armee2
+    * @param {Integer} armes
+    * @return {String} les solutions possibles.
     */
-    get position()
+    calculerBouclierLieu(lieu, degat, armee1, armee2, armes)
     {
-        return this._pointDeVue;
-    }
-    /**
-    *
-    */
-    set position(newPosition)
-    {
-        this._pointDeVue = newPosition;
-    }
-    /**
-    *
-    */
-    get attaquant()
-    {
-        return this._attaquant;
-    }
-    /**
-    *
-    */
-    set attaquant(newJoueur)
-    {
-        this._attaquant = newJoueur;
-    }
-    /**
-    *
-    */
-    get defenseur()
-    {
-        return this._defenseur;
-    }
-    /**
-    *
-    */
-    set defenseur(newJoueur)
-    {
-        this._defenseur = newJoueur;
-    }
-    /**
-    *
-    */
-    get armee1()
-    {
-        return this._armeeAv;
-    }
-    /**
-    *
-    */
-    set armee1(newArmee)
-    {
-        this._armeeAv = newArmee;
-    }
-    /**
-    *
-    */
-    get armee1Ap()
-    {
-        return this._armeeAp;
-    }
-    /**
-    *
-    */
-    set armee1Ap(newArmee)
-    {
-        this._armeeAp = newArmee;
-    }
-    /**
-    *
-    */
-    get armee2()
-    {
-        return this._armeeEnnemieAv;
-    }
-    /**
-    *
-    */
-    set armee2(newArmee)
-    {
-        this._armeeEnnemieAv = newArmee;
-    }
-    /**
-    *
-    */
-    get armee2Ap()
-    {
-        return this._armeeEnnemieAp;
-    }
-    /**
-    *
-    */
-    set armee2Ap(newArmee)
-    {
-        this._armeeEnnemieAp = newArmee;
-    }
-    /**
-    *
-    */
-    get bonusAttaquant()
-    {
-        return this._attaquantBonusLieu;
-    }
-    /**
-    *
-    */
-    set bonusAttaquant(newBonus)
-    {
-        this._attaquantBonusLieu = newBonus;
-    }
-    /**
-    *
-    */
-    get bonusDefenseur()
-    {
-        return this._defenseurBonusLieu;
-    }
-    /**
-    *
-    */
-    set bonusDefenseur(newBonus)
-    {
-        this._defenseurBonusLieu = newBonus;
-    }
-    /**
-	* Calcule le niveau d'armes en fonction des degats.
-    *
-	* @private
-	* @method getArmes
-	* @param {Integer} fdf de base
-	* @param {Integer} fdf avec bonus
-	* @return {Integer} le niveau d'armes
-	*/
-	calculerArmes(base, bonus)
-	{
-		return Math.round(bonus / base * 10);
-	}
-    /**
-	* Calcule le niveau du bouclier.
-    *
-	* @private
-	* @method getBouclier
-	* @param {Integer} degat
-	* @param {Object} armee1
-	* @param {Object} armee2
-	* @return {Integer} le niveau de bouclier
-	*/
-	calculerBouclier(degat, armee1, armee2)
-	{
-		let viePerdue = armee1.getBaseVie() - armee2.getBaseVie();
-		return viePerdue ? Math.round(((degat - viePerdue) / viePerdue) * 10) : -1;
-	}
-    /**
-	* Calcule le bonus vie selon le lieu.
-    *
-	* @private
-	* @method getBouclierLieu
-	* @param {Integer} degat
-	* @param {Object} armee1
-	* @param {Object} armee2
-	* @param {Integer} armes
-	* @return {String} les solutions possibles.
-	*/
-	calculerBouclierLieu(lieu, degat, armee1, armee2, armes)
-	{
         let solution = new Array(), viePerdue = armee1.getBaseVie() - armee2.getBaseVie(), tmpLieu = -1;
         switch(lieu){
             case 1 :
@@ -281,11 +153,8 @@ class Combat
             default :
                 break;
         }
-		return solution;
-	}
-    /**
-    *
-    */
+        return solution;
+    }
     calculerTDP(armee)
     {
         let tmpTDP = new Array();
@@ -298,16 +167,25 @@ class Combat
         return tmpTDP;
     }
     /**
-	* Analyse un rapport sous forme de string.
+    * Analyse un rapport sous forme de string.
     *
-	* @private
-	* @method analyse
-	*/
-	analyse()
-	{
+    * @private
+    * @method analyse
+    */
+    analyse()
+    {
+        try{
+            return this._analyser();
+        }catch(erreur){
+            console.warn("Outiiil : rapport de combat non analysable", erreur);
+            return false;
+        }
+    }
+    _analyser()
+    {
         let motCle = new Array("Troupes en défense : ", "Troupes en attaque : ", "Vous infligez", "ennemie inflige", "et en tue", "et tuez", "dégâts");
         // si le RC contient bien les mots clés
-        if(motCle.some((substring) => {return this._rc.includes(substring);})){
+        if(this._rc.includes("Troupes en défense : ") && this._rc.includes("Troupes en attaque : ") && motCle.some((substring) => {return this._rc.includes(substring);})){
             let tmpPseudo = new Array();
             // recup du lieu
             this._lieu = this._rc.includes("Loge") ? 2 : (this._rc.includes("fourmilière") ? 1 : 0);
@@ -335,111 +213,202 @@ class Combat
                 }
             }
             // On calcule l'armée du joueur 1 en sortie
-            this._armeePe = this.retirerPerte(this._armeeAv, "et en tue");
-            this._armeeAp = this.ajouterXP(this._armeePe);
+            this._armeePe = Combat.retirerPertes(this._rc, this._armeeAv, "et en tue");
+            this._armeeAp = Combat.ajouterXP(this._rc, this._armeePe);
             // On calcule l'armée du joueur 2 en sortie
-            this._armeeEnnemieAp = this.retirerPerte(this._armeeEnnemieAv, "et tuez");
+            this._armeeEnnemieAp = Combat.retirerPertes(this._rc, this._armeeEnnemieAv, "et tuez");
+            // "vous" et "l'ennemi" : défenseur et attaquant si on est attaqué, l'inverse sinon
+            const [vous, ennemi] = this._pointDeVue == 1 ? [this._defenseur, this._attaquant] : [this._attaquant, this._defenseur],
+                [bonusLieuVous, bonusLieuEnnemi] = this._pointDeVue == 1 ? ["_defenseurBonusLieu", "_attaquantBonusLieu"] : ["_attaquantBonusLieu", "_defenseurBonusLieu"];
             // Calcule du niveau d'arme du "Vous"
-            if(this._pointDeVue == 1){
-                let tmp1 = this._rc.split("Vous infligez")[1].split("dégâts")[0], base1 = parseInt(tmp1.split("(")[0].replace(/ /g, "")), bonus1 = parseInt(tmp1.split("+")[1].split(")")[0].replace(/ /g, ""));
-                this._defenseur.niveauRecherche[2] = this.calculerArmes(base1, bonus1);
-                // Calcule du niveau d'arme de "l'ennemie"
-                let tmp2 = this._rc.split("ennemie inflige")[1].split("dégâts")[0], base2 = parseInt(tmp2.split("(")[0].replace(/ /g, "")), bonus2 = parseInt(tmp2.split("+")[1].split(")")[0].replace(/ /g, ""));
-                this._attaquant.niveauRecherche[2] = this.calculerArmes(base2, bonus2);
-                // On peut calculer le bouclier du joueur 2 ("ennemie") si on n'est pas en OS ou qu'on à perdu
-                if(this._rc.split("et tuez").length > 2 || this._rc.indexOf("Vous avez gagné") == -1){
-                    if(this._rc.includes("attaque votre") || this._lieu == LIEU.TERRAIN)
-                        this._attaquant.niveauRecherche[1] = this.calculerBouclier(base1 + bonus1, this._armeeEnnemieAv, this.retirerPerte(this._armeeEnnemieAv, "et tuez", 2));
-                    else
-                        this._attaquantBonusLieu = this.calculerBouclierLieu(this._lieu, base1 + bonus1, this._armeeEnnemieAv, this.retirerPerte(this._armeeEnnemieAv, "et tuez", 2), this._defenseur.niveauRecherche[2]);
-                }
-                // On peut calculer le bouclier du joueur 1 ("vous") si on n'est pas en OS ou qu'on à gagner
-                if(this._rc.split("et en tue").length > 2 || this._rc.includes("Vous avez gagné")){
-                    if(!this._rc.includes("attaque votre") || this._lieu == LIEU.TERRAIN)
-                        this._defenseur.niveauRecherche[1] = this.calculerBouclier(base2 + bonus2, this._armeeAv, this.retirerPerte(this._armeeAv, "et en tue", 2));
-                    else
-                        this._defenseurBonusLieu = this.calculerBouclierLieu(this._lieu, base2 + bonus2, this._armeeAv, this.retirerPerte(this._armeeAv, "et en tue", 2), this._attaquant.niveauRecherche[2]);
-                }
-            }else{
-                let tmp1 = this._rc.split("Vous infligez")[1].split("dégâts")[0], base1 = parseInt(tmp1.split("(")[0].replace(/ /g, "")), bonus1 = parseInt(tmp1.split("+")[1].split(")")[0].replace(/ /g, ""));
-                this._attaquant.niveauRecherche[2] = this.calculerArmes(base1, bonus1);
-                // Calcule du niveau d'arme de "l'ennemie"
-                let tmp2 = this._rc.split("ennemie inflige")[1].split("dégâts")[0], base2 = parseInt(tmp2.split("(")[0].replace(/ /g, "")), bonus2 = parseInt(tmp2.split("+")[1].split(")")[0].replace(/ /g, ""));
-                this._defenseur.niveauRecherche[2] = this.calculerArmes(base2, bonus2);
-                // On peut calculer le bouclier du joueur 2 ("ennemie") si on n'est pas en OS ou qu'on à perdu
-                if(this._rc.split("et tuez").length > 2 || this._rc.indexOf("Vous avez gagné") == -1){
-                    if(this._rc.includes("attaque votre") || this._lieu == LIEU.TERRAIN)
-                        this._defenseur.niveauRecherche[1] = this.calculerBouclier(base1 + bonus1, this._armeeEnnemieAv, this.retirerPerte(this._armeeEnnemieAv, "et tuez", 2));
-                    else
-                        this._defenseurBonusLieu = this.calculerBouclierLieu(this._lieu, base1 + bonus1, this._armeeEnnemieAv, this.retirerPerte(this._armeeEnnemieAv, "et tuez", 2), this._defenseur.niveauRecherche[2]);
-                }
-                // On peut calculer le bouclier du joueur 1 ("vous") si on n'est pas en OS ou qu'on à gagner
-                if(this._rc.split("et en tue").length > 2 || this._rc.includes("Vous avez gagné")){
-                    if(!this._rc.includes("attaque votre") || this._lieu == LIEU.TERRAIN)
-                        this._attaquant.niveauRecherche[1] = this.calculerBouclier(base2 + bonus2, this._armeeAv, this.retirerPerte(this._armeeAv, "et en tue", 2));
-                    else
-                        this._attaquantBonusLieu = this.calculerBouclierLieu(this._lieu, base2 + bonus2, this._armeeAv, this.retirerPerte(this._armeeAv, "et en tue", 2), this._attaquant.niveauRecherche[2]);
-                }
+            const degats = this._lireDegats("Vous infligez");
+            vous.niveauRecherche[RECH.ARMES] = this.calculerArmes(degats.base, degats.bonus);
+            // Calcule du niveau d'arme de "l'ennemie"
+            const degatsEnnemi = this._lireDegats("ennemie inflige");
+            ennemi.niveauRecherche[RECH.ARMES] = this.calculerArmes(degatsEnnemi.base, degatsEnnemi.bonus);
+            // (le niveau d'armes passé à calculerBouclierLieu est celui du défenseur puis de l'attaquant, quel que soit le point de vue, comme avant la factorisation)
+            // On peut calculer le bouclier du joueur 2 ("ennemie") si on n'est pas en OS ou qu'on à perdu
+            if(this._rc.split("et tuez").length > 2 || this._rc.indexOf("Vous avez gagné") == -1){
+                if(this._rc.includes("attaque votre") || this._lieu == LIEU.TERRAIN)
+                    ennemi.niveauRecherche[RECH.BOUCLIER] = this.calculerBouclier(degats.base + degats.bonus, this._armeeEnnemieAv, Combat.retirerPertes(this._rc, this._armeeEnnemieAv, "et tuez", 2));
+                else
+                    this[bonusLieuEnnemi] = this.calculerBouclierLieu(this._lieu, degats.base + degats.bonus, this._armeeEnnemieAv, Combat.retirerPertes(this._rc, this._armeeEnnemieAv, "et tuez", 2), this._defenseur.niveauRecherche[RECH.ARMES]);
+            }
+            // On peut calculer le bouclier du joueur 1 ("vous") si on n'est pas en OS ou qu'on à gagner
+            if(this._rc.split("et en tue").length > 2 || this._rc.includes("Vous avez gagné")){
+                if(!this._rc.includes("attaque votre") || this._lieu == LIEU.TERRAIN)
+                    vous.niveauRecherche[RECH.BOUCLIER] = this.calculerBouclier(degatsEnnemi.base + degatsEnnemi.bonus, this._armeeAv, Combat.retirerPertes(this._rc, this._armeeAv, "et en tue", 2));
+                else
+                    this[bonusLieuVous] = this.calculerBouclierLieu(this._lieu, degatsEnnemi.base + degatsEnnemi.bonus, this._armeeAv, Combat.retirerPertes(this._rc, this._armeeAv, "et en tue", 2), this._attaquant.niveauRecherche[RECH.ARMES]);
             }
             return true;
         }
         return false;
-	}
-	/**
-	* Retourne l'armée en retirant d'aprés le rapport les unités perdues suivant le texte.
-    *
-	* @private
-	* @method retirerPerte
-	* @param {Object} armee
-	* @param {String} separateur
-	* @param {String} nbTour on peut choisir de retirer les pertes sur 1 tour ou plusieurs
-	* @return {Object} armee perdue
-	*/
-	retirerPerte(armee, separateur, nbTour = 100000)
-	{
-		let res = new Armee(), total = 0;
-		res.unite = armee.unite.slice(0);
-		// Si le rc à plusieurs tours on additionne d'abords les pertes.
-		for(let i = 1, tmp = this._rc.split(separateur) ; i < Math.min(tmp.length, nbTour) ; total += parseInt(tmp[i++].split('.')[0].replace(/ /g, '')));
-		// Tant que le total n'est pas 0 on retire les unités
-        return res.retirerPerte(total);
-	}
-	/**
-	* Retourne l'armée en ajoutant l'xp.
-    *
-	* @private
-	* @method ajouterXP
-	* @param {Object} armee
-	* @return {Object} armee avec XP
-	*/
-	ajouterXP(armee)
-	{
-		let res = new Armee();
-		res.unite = armee.unite.slice(0);
-		// Pour chaques types d'unitées qui ont XP.
-		for(let i = 1, tmp = this._rc.split("- "), tableXP = [-1, 1, 2, -1, 4, 9, 6, -1, 8, -1, -1, 11, -1, 13, -1] ; i < tmp.length ; i++){
-			let uniteXP = NOM_UNITE.indexOf(tmp[i].replace(/[0-9]/g, '').split("sont")[0].replace(/s /g, ' ').trim()), qteXP = parseInt(tmp[i].replace(/ /g, ''));
-			res.unite[uniteXP - 1] -= qteXP;
-			res.unite[tableXP[uniteXP]] += qteXP;
-		}
-		return res;
-	}
+    }
     /**
+    * Dégâts d'une ligne du rapport, « 3 000(+ 3 000) dégâts » : base et bonus d'Armes.
     *
+    * @private
+    * @method _lireDegats
+    * @param {String} marqueur début de la ligne (« Vous infligez » ou « ennemie inflige »)
+    * @return {Object} {base, bonus}
     */
+    _lireDegats(marqueur)
+    {
+        const texte = this._rc.split(marqueur)[1].split("dégâts")[0], nombre = (t) => parseInt(t.replace(/ /g, ""));
+        return {base : nombre(texte.split("(")[0]), bonus : nombre(texte.split("+")[1].split(")")[0])};
+    }
+    /**
+    * Analyse un rapport (vu côté attaquant) où le défenseur survit, typiquement une sonde :
+    * multiplicateur de vie effectif du défenseur (lieu + bouclier combinés) et FdF nécessaire
+    * pour l'éliminer en un tour en encaissant la réplique 10 %.
+    * Reprend le tableur XP v1.04 de Calystène (feuille « Auto sur sonde », zone B26-K31).
+    * Adapté de Toolzzz (https://github.com/GuiEpi/toolzzz, GPL-3.0, GuiEpi).
+    *
+    * A appeler après analyse().
+    *
+    * @method analyseSonde
+    * @return {Object|null} {multiplicateur, vieHB, vieHBx3, vieAB, fdfNecessaire, armesEnnemi, defenseAB, repliqueDef10, lieuTxt} ou null
+    */
+    analyseSonde()
+    {
+        try{
+            if(this._pointDeVue != 0) return null;
+            if(!this._armeeEnnemieAv || !this._armeeEnnemieAp) return null;
+            if(this._armeeEnnemieAv.getBaseVie() === 0) return null;
+            if(this._armeeEnnemieAp.getSommeUnite() === 0) return null;
+            if(this._rc.split("Vous infligez").length < 2) return null;
+            if(this._rc.split("ennemie inflige").length < 2) return null;
+            let degats = this._lireDegats("Vous infligez"), degatTotal = degats.base + degats.bonus, vieTuee = 0;
+            for(let i = 0 ; i < NB_UNITES ; i++)
+                vieTuee += (this._armeeEnnemieAv.unite[i] - this._armeeEnnemieAp.unite[i]) * VIE_UNITE[i + 1];
+            if(vieTuee <= 0) return null;
+            let multiplicateur = Math.round(degatTotal / vieTuee * 2000) / 2000,
+                vieHB = this._armeeEnnemieAv.getBaseVie(), vieHBx3 = vieHB * 3, vieAB = vieHB * multiplicateur,
+                fdfNecessaire = Math.max(vieHBx3, vieAB);
+            let defense = this._lireDegats("ennemie inflige"), defenseAB = defense.base + defense.bonus;
+            let lieu = this._rc.match(/Vous attaquez\s+(.+?)\s+de\s+/);
+            let resultat = {multiplicateur, vieHB, vieHBx3, vieAB, fdfNecessaire, armesEnnemi : this.calculerArmes(defense.base, defense.bonus), defenseAB, repliqueDef10 : defenseAB / 10, lieuTxt : lieu ? lieu[1] : ""};
+            return Object.values(resultat).every((v) => typeof v !== "number" || Number.isFinite(v)) ? resultat : null;
+        }catch(erreur){
+            console.warn("Outiiil : analyse de la sonde impossible", erreur);
+            return null;
+        }
+    }
+    /**
+    * Calcul de l'attaque à lancer sur une sonde analysée (tableur XP v1.04, zone B33-K54) :
+    * attaque AB par type, unités à ajouter pour atteindre la FdF nécessaire, JSN nécessaires pour encaisser la réplique 10 %.
+    * Adapté de Toolzzz (https://github.com/GuiEpi/toolzzz, GPL-3.0, GuiEpi).
+    *
+    * @static
+    * @method calculerAttaqueSonde
+    * @param {Object} sonde résultat de analyseSonde()
+    * @param {Array} unites nombre de chaque unité envisagée (14 valeurs, ordre NOM_UNITE)
+    * @param {Integer} armes niveau d'armes de l'attaquant
+    * @param {Integer} bouclier niveau de bouclier de l'attaquant
+    * @return {Object} {attaque[14], totalAtt, totalNb, manque, ajout[14] (null si la FdF suffit), fdfOk, jsnNecessaires, jsnOk}
+    */
+    static calculerAttaqueSonde(sonde, unites, armes, bouclier)
+    {
+        let bonusAtt = 1 + armes / 10, bonusVie = 1 + bouclier / 10, attaque = new Array(NB_UNITES).fill(0), totalAtt = 0, totalNb = 0;
+        for(let i = 0 ; i < NB_UNITES ; i++){
+            let nombre = unites[i] || 0;
+            attaque[i] = nombre * ATT_UNITE[i + 1] * bonusAtt;
+            totalAtt += attaque[i];
+            totalNb += nombre;
+        }
+        let manque = sonde.fdfNecessaire - totalAtt, jsnNecessaires = Math.ceil(sonde.repliqueDef10 / (VIE_UNITE[1] * bonusVie));
+        return {
+            attaque, totalAtt, totalNb, manque,
+            ajout : attaque.map((a, i) => manque <= 0 ? null : Math.ceil(manque / (ATT_UNITE[i + 1] * bonusAtt))),
+            fdfOk : manque <= 0,
+            jsnNecessaires,
+            jsnOk : (unites[0] || 0) >= jsnNecessaires
+        };
+    }
+    /**
+    * Armée moins les unités perdues d'après le rapport : somme des nombres qui suivent le séparateur
+    * (« et en tue » pour vos pertes, « et tuez » pour celles de l'ennemi). Sert aussi à Chasse.
+    *
+    * @static
+    * @method retirerPertes
+    * @param {String} rc texte du rapport
+    * @param {Object} armee armée avant le combat
+    * @param {String} separateur
+    * @param {Integer} nbTour on peut retirer les pertes sur 1 tour ou plusieurs
+    * @return {Object} nouvelle armée
+    */
+    static retirerPertes(rc, armee, separateur, nbTour = 100000)
+    {
+        let res = new Armee(), total = 0, morceaux = rc.split(separateur);
+        res.unite = armee.unite.slice(0);
+        // Si le rc a plusieurs tours on additionne d'abord les pertes.
+        for(let i = 1 ; i < Math.min(morceaux.length, nbTour) ; i++)
+            total += parseInt(morceaux[i].split(".")[0].replace(/ /g, ""));
+        return res.retirerPerte(total);
+    }
+    /**
+    * Armée avec l'XP du rapport (« - 3 Jeunes Soldates Naines sont devenues Soldates Naines »). Sert aussi à Chasse.
+    *
+    * @static
+    * @method ajouterXP
+    * @param {String} rc texte du rapport
+    * @param {Object} armee
+    * @return {Object} nouvelle armée
+    */
+    static ajouterXP(rc, armee)
+    {
+        let res = new Armee();
+        res.unite = armee.unite.slice(0);
+        // Pour chaques types d'unitées qui ont XP.
+        for(let i = 1, tmp = rc.split("- "), tableXP = [-1, 1, 2, -1, 4, 9, 6, -1, 8, -1, -1, 11, -1, 13, -1] ; i < tmp.length ; i++){
+            let uniteXP = NOM_UNITE.indexOf(tmp[i].replace(/[0-9]/g, '').split("sont")[0].replace(/s /g, ' ').trim()), qteXP = parseInt(tmp[i].replace(/ /g, ''));
+            res.unite[uniteXP - 1] -= qteXP;
+            res.unite[tableXP[uniteXP]] += qteXP;
+        }
+        return res;
+    }
+    /**
+    * Tableau du bilan d'une armée (combat ou chasse) : unités, vie, attaque et défense gagnées ou perdues,
+    * hors bonus (HB), avec bonus (AB) et en pourcentage. Sert aussi à Chasse.
+    *
+    * @static
+    * @method htmlBilanArmee
+    * @param {Object} avant armée avant
+    * @param {Object} apres armée après (pertes et XP)
+    * @param {Integer} armes niveau d'Armes pour l'attaque et la défense AB
+    * @param {Integer} bouclier niveau de Bouclier pour la vie AB
+    * @return {String} HTML du tableau
+    */
+    static htmlBilanArmee(avant, apres, armes, bouclier)
+    {
+        const nbUnite = apres.getSommeUnite() - avant.getSommeUnite(),
+            // le signe de la colonne AB et du pourcentage suit l'écart HB
+            ligne = (img, hb, ab, base, ecart = false) => {
+                const signe = hb > 0 ? "+" : "";
+                const classe = ecart ? "right o_ecartG" : "right";
+                return `<tr><td>${img}</td><td class='${classe}'>${signe + numeral(hb).format()}(HB)</td><td class='${classe}'>${signe + numeral(ab).format()}(AB)</td><td class='o_ecartG'>${signe + (hb * 100 / base).toFixed(2)}%</td></tr>`;
+            };
+        return `<table class='o_tabAnalyse right' cellspacing='0'>
+            <tr><td><img width='35' src='images/icone/icone_ouvriere.png' alt='nb_unite' class='o_vAlign'/></td><td colspan='2' class='o_ecartG'>${numeral(nbUnite).format()}</td><td class='o_ecartG'>${(nbUnite * 100 / avant.getSommeUnite()).toFixed(2)}%</td></tr>
+            ${ligne(IMG_VIE, apres.getBaseVie() - avant.getBaseVie(), apres.getTotalVie(bouclier) - avant.getTotalVie(bouclier), avant.getBaseVie())}
+            ${ligne(IMG_ATT, apres.getBaseAtt() - avant.getBaseAtt(), apres.getTotalAtt(armes) - avant.getTotalAtt(armes), avant.getBaseAtt(), true)}
+            ${ligne(IMG_DEF, apres.getBaseDef() - avant.getBaseDef(), apres.getTotalDef(armes) - avant.getTotalDef(armes), avant.getBaseDef())}
+            </table>`;
+    }
     toHTMLMessagerie()
     {
         let bonusEnnemie = "";
         if(this._pointDeVue == 1)
-            bonusEnnemie = `${this._attaquantBonusLieu.length ? "Bouclier (/ " + LIBELLE_LIEU[this._lieu] + ") : " + this._attaquantBonusLieu.join(" - ") + " | " : (this._attaquant.niveauRecherche[1] != -1 ? "Bouclier : " + this._attaquant.niveauRecherche[1] + " | " : "")}Armes : ${this._attaquant.niveauRecherche[2]}`;
+            bonusEnnemie = `${this._attaquantBonusLieu.length ? "Bouclier (/ " + LIBELLE_LIEU[this._lieu] + ") : " + this._attaquantBonusLieu.join(" - ") + " | " : (this._attaquant.niveauRecherche[RECH.BOUCLIER] != -1 ? "Bouclier : " + this._attaquant.niveauRecherche[RECH.BOUCLIER] + " | " : "")}Armes : ${this._attaquant.niveauRecherche[RECH.ARMES]}`;
         else
-            bonusEnnemie = `${this._defenseurBonusLieu.length ? "Bouclier (/ " + LIBELLE_LIEU[this._lieu] + ") : " + this._defenseurBonusLieu.join(" - ") + " | " : (this._defenseur.niveauRecherche[1] != -1 ? "Bouclier : " + this._defenseur.niveauRecherche[1] + " | " : "")}Armes : ${this._defenseur.niveauRecherche[2]}`;
+            bonusEnnemie = `${this._defenseurBonusLieu.length ? "Bouclier (/ " + LIBELLE_LIEU[this._lieu] + ") : " + this._defenseurBonusLieu.join(" - ") + " | " : (this._defenseur.niveauRecherche[RECH.BOUCLIER] != -1 ? "Bouclier : " + this._defenseur.niveauRecherche[RECH.BOUCLIER] + " | " : "")}Armes : ${this._defenseur.niveauRecherche[RECH.ARMES]}`;
         let html = `<p class='small'>HoF : <span id="temps_hof_total_${this._id}">${Utils.intToTime((this._armeeAv.getTemps(0) - this._armeePe.getTemps(0)) + (this._armeeEnnemieAv.getTemps(0) - this._armeeEnnemieAp.getTemps(0)))}</span><br/>Ennemie : <span id="temps_hof_ennemie_${this._id}">${Utils.intToTime(this._armeeEnnemieAv.getTemps(0) - this._armeeEnnemieAp.getTemps(0))}</span> - Vous : <span id="temps_hof_vous_${this._id}">${Utils.intToTime(this._armeeAv.getTemps(0) - this._armeePe.getTemps(0))}</span></p>
-            <span style='text-decoration:underline;' class='gras'>Niveau(x)</span><br/>
+            <span class='gras o_souligne'>Niveau(x)</span><br/>
             <p id="bonus_ennemie_${this._id}">${bonusEnnemie}`;
-		if(this._armeeAv.getSommeUnite() < 1000 || this._armeeEnnemieAv.getSommeUnite() < 1000)
-			html += ` <img src='images/attention.gif' alt='attention' title='les unitées sont peut être insuffisantes pour être sur' class='o_vAlign'/> `;
-		html += `</p>`;
+        if(this._armeeAv.getSommeUnite() < 1000 || this._armeeEnnemieAv.getSommeUnite() < 1000)
+            html += ` <img src='images/attention.gif' alt='attention' title='les unitées sont peut être insuffisantes pour être sur' class='o_vAlign'/> `;
+        html += `</p>`;
         // Affichage des TDP possibles
         if(this._defenseurTDP.length){
             html += `<table class='o_tabTDP centre' cellspacing="0"><tr class="gras"><td>TDP</td><td>Temps ponte</td><td>Heure de départ</td></tr>`;
@@ -449,105 +418,92 @@ class Combat
             }
             html += `</table><br/>`;
         }
-		// Affichage des infos sur l'armée restante de l'ennemie
-		if(this._armeeEnnemieAp.getSommeUnite()){
-			html += `<span style='text-decoration:underline;' class='gras'>Armee (après combat, sans XP)</span><br/><table class='o_tabAnalyse' cellspacing='0'>
-				<tr><td><img width='35' src='images/icone/icone_ouvriere.png' alt='nb_unite' class='o_vAlign'/></td><td class='right'>${numeral(this._armeeEnnemieAp.getSommeUnite()).format()}</td>
-				<td class='right' style='width:30px;'>${IMG_VIE}</td><td class='right'>${numeral(this._armeeEnnemieAp.getBaseVie()).format()} (HB)</td>`;
-            if(this._defenseur.niveauRecherche[1] != -1)
-				html += `<td class='right'>${numeral(this._armeeEnnemieAp.getTotalVie(this._defenseur.niveauRecherche[1])).format()} (AB)<img src='images/attention.gif' alt='attention' title='Vie sans le bonus lieu !' class='o_vAlign'/></td></tr>`;
-			else if(this._defenseurBonusLieu.length)
-				html += `<td class='right'>${numeral(this._armeeEnnemieAp.getTotalVie(parseInt(this._defenseurBonusLieu[0].split("/")[0]), this._lieu, parseInt(this._defenseurBonusLieu[0].split("/")[1]))).format()} (AB) <img src='images/attention.gif' alt='attention' title='vie en ${LIBELLE_LIEU[this._lieu]}' class='o_vAlign'/></td></tr>`;
-			else
-				html += `<td></td></tr>`;
-			html += `<tr><td><img width='18' height='18' src='images/icone/horloge.png' class='o_vAlign'/></td><td class='right'>${Utils.intToTime(this._armeeEnnemieAp.getTemps(0))}</td>
-                <td class='right' style='width:30px;'>${IMG_ATT}</td><td class='right'>${numeral(this._armeeEnnemieAp.getBaseAtt()).format()} (HB)</td><td class='right'>${numeral(this._armeeEnnemieAp.getTotalAtt(this._defenseur.niveauRecherche[2])).format()} (AB)</td></tr>
-				<tr><td>Perte JSN 10%</td><td class='right'>${numeral(Math.round(this._armeeEnnemieAp.getTotalDef(this._defenseur.niveauRecherche[2]) / 10 / (8 + 8 * monProfil.niveauRecherche[1] / 10))).format()} <img src='images/attention.gif' alt='attention' title='Avec votre bonus Bouclier de : ${monProfil.niveauRecherche[1]}' class='o_vAlign'/></td>
-				<td class='right' style='width:30px;'>${IMG_DEF}</td><td class='right'>${numeral(this._armeeEnnemieAp.getBaseDef()).format()} (HB)</td><td class='right'>${numeral(this._armeeEnnemieAp.getTotalDef(this._defenseur.niveauRecherche[2])).format()} (AB)</td></tr>
-				</table><br/>`;
-		}
-		// Affichage des infos sur "votre" armée avec l'XP
-		if(this._armeePe.getSommeUnite()){
-			let nbUnite = this._armeeAp.getSommeUnite() - this._armeeAv.getSommeUnite(),
-                attHB = this._armeeAp.getBaseAtt() - this._armeeAv.getBaseAtt(),
-                defHB = this._armeeAp.getBaseDef() - this._armeeAv.getBaseDef(),
-                vieHB = this._armeeAp.getBaseVie() - this._armeeAv.getBaseVie();
-			html += `<span style='text-decoration:underline;' class='gras'>Bilan après combat</span><br/><table class='o_tabAnalyse right' cellspacing='0'>
-				<tr><td><img width='35' src='images/icone/icone_ouvriere.png' alt='nb_unite' class='o_vAlign'/></td><td colspan='2' style='padding-left:10px'>${numeral(nbUnite).format()}</td><td style='padding-left:10px'>${(nbUnite * 100 / this._armeeAv.getSommeUnite()).toFixed(2)}%</td></tr>
-				<tr><td>${IMG_VIE}</td><td class='right'>${(vieHB > 0 ? '+' : '') + numeral(vieHB).format()}(HB)</td><td class='right'>${(vieHB > 0 ? '+' : '') + numeral(this._armeeAp.getTotalVie(monProfil.niveauRecherche[1]) - this._armeeAv.getTotalVie(monProfil.niveauRecherche[1])).format()}(AB)</td><td style='padding-left:10px'>${(vieHB > 0 ? '+' : '') + (vieHB * 100 / this._armeeAv.getBaseVie()).toFixed(2)}%</td></tr>
-				<tr><td>${IMG_ATT}</td><td style='padding-left:10px' class='right'>${(attHB > 0 ? '+' : '') + numeral(attHB).format()}(HB)</td><td style='padding-left:10px' class='right'>${(attHB > 0 ? '+' : '') + numeral(this._armeeAp.getTotalAtt(monProfil.niveauRecherche[2]) - this._armeeAv.getTotalAtt(monProfil.niveauRecherche[2])).format()}(AB)</td><td style='padding-left:10px'>${(attHB > 0 ? '+' : '') + (attHB * 100 / this._armeeAv.getBaseAtt()).toFixed(2)}%</td></tr>
-				<tr><td>${IMG_DEF}</td><td class='right'>${(defHB > 0 ? '+' : '') + numeral(defHB).format()}(HB)</td><td class='right'>${(defHB > 0 ? '+' : '') + numeral(this._armeeAp.getTotalDef(monProfil.niveauRecherche[2]) - this._armeeAv.getTotalDef(monProfil.niveauRecherche[2])).format()}(AB)</td></td><td style='padding-left:10px'>${(defHB > 0 ? '+' : '') + (defHB * 100 / this._armeeAv.getBaseDef()).toFixed(2)}%</td></tr>
-				</table><br/>`;
-		}
-		html += "</div>";
+        // Affichage des infos sur l'armée restante de l'ennemie
+        if(this._armeeEnnemieAp.getSommeUnite()){
+            html += `<span class='gras o_souligne'>Armee (après combat, sans XP)</span><br/><table class='o_tabAnalyse' cellspacing='0'>
+                <tr><td><img width='35' src='images/icone/icone_ouvriere.png' alt='nb_unite' class='o_vAlign'/></td><td class='right'>${numeral(this._armeeEnnemieAp.getSommeUnite()).format()}</td>
+                <td class='right o_colIcone'>${IMG_VIE}</td><td class='right'>${numeral(this._armeeEnnemieAp.getBaseVie()).format()} (HB)</td>`;
+            if(this._defenseur.niveauRecherche[RECH.BOUCLIER] != -1)
+                html += `<td class='right'>${numeral(this._armeeEnnemieAp.getTotalVie(this._defenseur.niveauRecherche[RECH.BOUCLIER])).format()} (AB)<img src='images/attention.gif' alt='attention' title='Vie sans le bonus lieu !' class='o_vAlign'/></td></tr>`;
+            else if(this._defenseurBonusLieu.length)
+                html += `<td class='right'>${numeral(this._armeeEnnemieAp.getTotalVie(parseInt(this._defenseurBonusLieu[0].split("/")[0]), this._lieu, parseInt(this._defenseurBonusLieu[0].split("/")[1]))).format()} (AB) <img src='images/attention.gif' alt='attention' title='vie en ${LIBELLE_LIEU[this._lieu]}' class='o_vAlign'/></td></tr>`;
+            else
+                html += `<td></td></tr>`;
+            html += `<tr><td><img width='18' height='18' src='images/icone/horloge.png' class='o_vAlign'/></td><td class='right'>${Utils.intToTime(this._armeeEnnemieAp.getTemps(0))}</td>
+                <td class='right o_colIcone'>${IMG_ATT}</td><td class='right'>${numeral(this._armeeEnnemieAp.getBaseAtt()).format()} (HB)</td><td class='right'>${numeral(this._armeeEnnemieAp.getTotalAtt(this._defenseur.niveauRecherche[RECH.ARMES])).format()} (AB)</td></tr>
+                <tr><td>Perte JSN 10%</td><td class='right'>${numeral(Math.round(this._armeeEnnemieAp.getTotalDef(this._defenseur.niveauRecherche[RECH.ARMES]) / 10 / (8 + 8 * monProfil.niveauRecherche[RECH.BOUCLIER] / 10))).format()} <img src='images/attention.gif' alt='attention' title='Avec votre bonus Bouclier de : ${monProfil.niveauRecherche[RECH.BOUCLIER]}' class='o_vAlign'/></td>
+                <td class='right o_colIcone'>${IMG_DEF}</td><td class='right'>${numeral(this._armeeEnnemieAp.getBaseDef()).format()} (HB)</td><td class='right'>${numeral(this._armeeEnnemieAp.getTotalDef(this._defenseur.niveauRecherche[RECH.ARMES])).format()} (AB)</td></tr>
+                </table><br/>`;
+        }
+        // Affichage des infos sur "votre" armée avec l'XP
+        if(this._armeePe.getSommeUnite())
+            html += `<span class='gras o_souligne'>Bilan après combat</span><br/>${Combat.htmlBilanArmee(this._armeeAv, this._armeeAp, monProfil.niveauRecherche[RECH.ARMES], monProfil.niveauRecherche[RECH.BOUCLIER])}<br/>`;
+        html += "</div>";
         return html;
     }
-    /**
-    *
-    */
     toHTMLBoite()
     {
         let bonusAtt = "", bonusDef = "";
         if(this._pointDeVue == 0){
-            bonusAtt = `${(this._attaquantBonusLieu.length ? this._attaquantBonusLieu.join(" - ") : (this._attaquant.niveauRecherche[1] != -1 ? this._attaquant.niveauRecherche[1] : "N/A"))}`;
-            bonusDef = `${(this._defenseurBonusLieu.length ? this._defenseurBonusLieu.join(" - ") : (this._defenseur.niveauRecherche[1] != -1 ? this._defenseur.niveauRecherche[1] : "N/A"))}`;
+            bonusAtt = `${(this._attaquantBonusLieu.length ? this._attaquantBonusLieu.join(" - ") : (this._attaquant.niveauRecherche[RECH.BOUCLIER] != -1 ? this._attaquant.niveauRecherche[RECH.BOUCLIER] : "N/A"))}`;
+            bonusDef = `${(this._defenseurBonusLieu.length ? this._defenseurBonusLieu.join(" - ") : (this._defenseur.niveauRecherche[RECH.BOUCLIER] != -1 ? this._defenseur.niveauRecherche[RECH.BOUCLIER] : "N/A"))}`;
         }else{
-            bonusAtt = `${(this._defenseurBonusLieu.length ? this._defenseurBonusLieu.join(" - ") : (this._defenseur.niveauRecherche[1] != -1 ? this._defenseur.niveauRecherche[1] : "N/A"))}`;
-            bonusDef = `${(this._attaquantBonusLieu.length ? this._attaquantBonusLieu.join(" - ") : (this._attaquant.niveauRecherche[1] != -1 ? this._attaquant.niveauRecherche[1] : "N/A"))}`;
+            bonusAtt = `${(this._defenseurBonusLieu.length ? this._defenseurBonusLieu.join(" - ") : (this._defenseur.niveauRecherche[RECH.BOUCLIER] != -1 ? this._defenseur.niveauRecherche[RECH.BOUCLIER] : "N/A"))}`;
+            bonusDef = `${(this._attaquantBonusLieu.length ? this._attaquantBonusLieu.join(" - ") : (this._attaquant.niveauRecherche[RECH.BOUCLIER] != -1 ? this._attaquant.niveauRecherche[RECH.BOUCLIER] : "N/A"))}`;
         }
-        let html = `<tr class='gras'><td></td><td style='width:38%'>${this._attaquant.pseudo}</td><td style='width:38%'>${this._defenseur.getLienFourmizzz()}</td></tr>
-			<tr><td>Bouclier (/ ${LIBELLE_LIEU[this._lieu]})</td><td>${bonusAtt}</td><td>${bonusDef}</td></tr>
-			<tr><td>Armes</td><td>${this._pointDeVue == 0 ? this._attaquant.niveauRecherche[2] : this._defenseur.niveauRecherche[2]}</td><td>${this._pointDeVue == 0 ? this._defenseur.niveauRecherche[2] : this._attaquant.niveauRecherche[2]}</td></tr>
-			<tr><td></td><td colspan='2' class='gras'>Bilan unités</td></tr>`;
-		for(let i = 0 ; i < 14 ; i++){
-			if(this._armeeAv.unite[i] || this._armeeEnnemieAv.unite[i] || this._armeeAp.unite[i]){
-				let diff1 = this._armeeAp.unite[i] - this._armeeAv.unite[i];
-				html += `<tr><td>${NOM_UNITE[i + 1]}</td><td>${numeral(this._armeeAp.unite[i]).format()} (${(diff1 > 0 ? "+" : "") + numeral(diff1).format()})</td><td>${numeral(this._armeeEnnemieAp.unite[i]).format()} (${numeral(this._armeeEnnemieAp.unite[i] - this._armeeEnnemieAv.unite[i]).format()})</td></tr>`;
-			}
-		}
-		html += `<tr><td></td><td colspan='2' class='gras'>Bilan Perte</td></tr>
-			<tr><td><img width='35' class='o_vAlign' src='images/icone/icone_ouvriere.png' alt='nb_unite'/></td><td>${numeral(this._armeePe.getSommeUnite()).format()} (${numeral(this._armeePe.getSommeUnite() - this._armeeAv.getSommeUnite()).format()})</td><td>${numeral(this._armeeEnnemieAp.getSommeUnite()).format()} (${numeral(this._armeeEnnemieAp.getSommeUnite() - this._armeeEnnemieAv.getSommeUnite()).format()})</td></tr>
-			<tr><td>${IMG_VIE}</td><td>${numeral(this._armeePe.getBaseVie()).format()} (${numeral(this._armeePe.getBaseVie() - this._armeeAv.getBaseVie()).format()})</td><td>${numeral(this._armeeEnnemieAp.getBaseVie()).format()} (${numeral(this._armeeEnnemieAp.getBaseVie() - this._armeeEnnemieAv.getBaseVie()).format()})</td></tr>
-			<tr><td>${IMG_ATT}</td><td>${numeral(this._armeePe.getBaseAtt()).format()} (${numeral(this._armeePe.getBaseAtt() - this._armeeAv.getBaseAtt()).format()})</td><td>${numeral(this._armeeEnnemieAp.getBaseAtt()).format()} (${numeral(this._armeeEnnemieAp.getBaseAtt() - this._armeeEnnemieAv.getBaseAtt()).format()})</td></tr>
-			<tr><td>${IMG_DEF}</td><td>${numeral(this._armeePe.getBaseDef()).format()} (${numeral(this._armeePe.getBaseDef() - this._armeeAv.getBaseDef()).format()})</td><td>${numeral(this._armeeEnnemieAp.getBaseDef()).format()} (${numeral(this._armeeEnnemieAp.getBaseDef() - this._armeeEnnemieAv.getBaseDef()).format()})</td></tr>
-			<tr><td><img width='18' class='o_vAlign' src='images/icone/horloge.png'/></td><td>${Utils.intToTime(this._armeeAv.getTemps(0) - this._armeePe.getTemps(0))}</td><td>${Utils.intToTime(this._armeeEnnemieAv.getTemps(0) - this._armeeEnnemieAp.getTemps(0))}</td></tr>
-			<tr><td>Temps HOF</td><td colspan='2'>${Utils.intToTime((this._armeeAv.getTemps(0) - this._armeePe.getTemps(0)) + (this._armeeEnnemieAv.getTemps(0) - this._armeeEnnemieAp.getTemps(0)))}</td></tr>`;
-		if(this._armeePe.getBaseAtt() != this._armeeAp.getBaseAtt()){
-			let diff1 = this._armeeAp.getBaseVie() - this._armeeAv.getBaseVie(), diff2 = this._armeeAp.getBaseAtt() - this._armeeAv.getBaseAtt(), diff3 = this._armeeAp.getBaseDef() - this._armeeAv.getBaseDef();
-			html += `<tr><td colspan='3' class='gras'>Bilan XP</td></tr>
-				<tr><td colspan='3'>${IMG_VIE} ${(diff1 > 0 ? "+" : "") + numeral(diff1).format()}</td></tr>
-				<tr><td colspan='3'>${IMG_ATT} ${(diff2 > 0 ? "+" : "") + numeral(diff2).format()}</td></tr>
-				<tr><td colspan='3'>${IMG_DEF} ${(diff3 > 0 ? "+" : "") + numeral(diff3).format()}</td></tr>`;
-		}
+        let html = `<tr class='gras'><td></td><td class='o_colJoueur'>${this._attaquant.pseudo}</td><td class='o_colJoueur'>${this._defenseur.getLienFourmizzz()}</td></tr>
+            <tr><td>Bouclier (/ ${LIBELLE_LIEU[this._lieu]})</td><td>${bonusAtt}</td><td>${bonusDef}</td></tr>
+            <tr><td>Armes</td><td>${this._pointDeVue == 0 ? this._attaquant.niveauRecherche[RECH.ARMES] : this._defenseur.niveauRecherche[RECH.ARMES]}</td><td>${this._pointDeVue == 0 ? this._defenseur.niveauRecherche[RECH.ARMES] : this._attaquant.niveauRecherche[RECH.ARMES]}</td></tr>
+            <tr><td></td><td colspan='2' class='gras'>Bilan unités</td></tr>`;
+        for(let i = 0 ; i < NB_UNITES ; i++){
+            if(this._armeeAv.unite[i] || this._armeeEnnemieAv.unite[i] || this._armeeAp.unite[i]){
+                let diff1 = this._armeeAp.unite[i] - this._armeeAv.unite[i];
+                html += `<tr><td>${NOM_UNITE[i + 1]}</td><td>${numeral(this._armeeAp.unite[i]).format()} (${(diff1 > 0 ? "+" : "") + numeral(diff1).format()})</td><td>${numeral(this._armeeEnnemieAp.unite[i]).format()} (${numeral(this._armeeEnnemieAp.unite[i] - this._armeeEnnemieAv.unite[i]).format()})</td></tr>`;
+            }
+        }
+        html += `<tr><td></td><td colspan='2' class='gras'>Bilan Perte</td></tr>
+            <tr><td><img width='35' class='o_vAlign' src='images/icone/icone_ouvriere.png' alt='nb_unite'/></td><td>${numeral(this._armeePe.getSommeUnite()).format()} (${numeral(this._armeePe.getSommeUnite() - this._armeeAv.getSommeUnite()).format()})</td><td>${numeral(this._armeeEnnemieAp.getSommeUnite()).format()} (${numeral(this._armeeEnnemieAp.getSommeUnite() - this._armeeEnnemieAv.getSommeUnite()).format()})</td></tr>
+            <tr><td>${IMG_VIE}</td><td>${numeral(this._armeePe.getBaseVie()).format()} (${numeral(this._armeePe.getBaseVie() - this._armeeAv.getBaseVie()).format()})</td><td>${numeral(this._armeeEnnemieAp.getBaseVie()).format()} (${numeral(this._armeeEnnemieAp.getBaseVie() - this._armeeEnnemieAv.getBaseVie()).format()})</td></tr>
+            <tr><td>${IMG_ATT}</td><td>${numeral(this._armeePe.getBaseAtt()).format()} (${numeral(this._armeePe.getBaseAtt() - this._armeeAv.getBaseAtt()).format()})</td><td>${numeral(this._armeeEnnemieAp.getBaseAtt()).format()} (${numeral(this._armeeEnnemieAp.getBaseAtt() - this._armeeEnnemieAv.getBaseAtt()).format()})</td></tr>
+            <tr><td>${IMG_DEF}</td><td>${numeral(this._armeePe.getBaseDef()).format()} (${numeral(this._armeePe.getBaseDef() - this._armeeAv.getBaseDef()).format()})</td><td>${numeral(this._armeeEnnemieAp.getBaseDef()).format()} (${numeral(this._armeeEnnemieAp.getBaseDef() - this._armeeEnnemieAv.getBaseDef()).format()})</td></tr>
+            <tr><td><img width='18' class='o_vAlign' src='images/icone/horloge.png'/></td><td>${Utils.intToTime(this._armeeAv.getTemps(0) - this._armeePe.getTemps(0))}</td><td>${Utils.intToTime(this._armeeEnnemieAv.getTemps(0) - this._armeeEnnemieAp.getTemps(0))}</td></tr>
+            <tr><td>Temps HOF</td><td colspan='2'>${Utils.intToTime((this._armeeAv.getTemps(0) - this._armeePe.getTemps(0)) + (this._armeeEnnemieAv.getTemps(0) - this._armeeEnnemieAp.getTemps(0)))}</td></tr>`;
+        if(this._armeePe.getBaseAtt() != this._armeeAp.getBaseAtt()){
+            let diff1 = this._armeeAp.getBaseVie() - this._armeeAv.getBaseVie(), diff2 = this._armeeAp.getBaseAtt() - this._armeeAv.getBaseAtt(), diff3 = this._armeeAp.getBaseDef() - this._armeeAv.getBaseDef();
+            html += `<tr><td colspan='3' class='gras'>Bilan XP</td></tr>
+                <tr><td colspan='3'>${IMG_VIE} ${(diff1 > 0 ? "+" : "") + numeral(diff1).format()}</td></tr>
+                <tr><td colspan='3'>${IMG_ATT} ${(diff2 > 0 ? "+" : "") + numeral(diff2).format()}</td></tr>
+                <tr><td colspan='3'>${IMG_DEF} ${(diff3 > 0 ? "+" : "") + numeral(diff3).format()}</td></tr>`;
+        }
         return html;
     }
     /**
-	* Simule un combat
+    * Simule un combat
     *
-	* @private
-	* @method simuler
-	*/
+    * @private
+    * @method simuler
+    */
     simuler()
     {
         let baseDegatAtt = 0, bonusDegatAtt = 0, baseDegatDef = 0, bonusDegatDef = 0, retourVieTmp = null, armeeAttTmp = null, armeeDefTmp = null;
         // initialisation des armées pour le combat
         this._armeeAp = new Armee();
-		this._armeeAp.unite = this._armeeAv.unite.slice(0);
+        this._armeeAp.unite = this._armeeAv.unite.slice(0);
         this._armeeEnnemieAp = new Armee();
-		this._armeeEnnemieAp.unite = this._armeeEnnemieAv.unite.slice(0);
+        this._armeeEnnemieAp.unite = this._armeeEnnemieAv.unite.slice(0);
         // variable de vie du combat
         let vieAttaquant = new Array().fill(0), vieDefenseur = new Array().fill(0);
-        this._armeeAv.unite.forEach((elt, i) => {vieAttaquant[i] = this.calculerVieUnite(elt, i + 1, this._attaquant.niveauRecherche[1], 0, 0);});
-        this._armeeEnnemieAv.unite.forEach((elt, i) => {vieDefenseur[i] = this.calculerVieUnite(elt, i + 1, this._defenseur.niveauRecherche[1], this._lieu, this._lieu == LIEU.TERRAIN ? 0 : (this._lieu == LIEU.DOME ? this._defenseur.niveauConstruction[9] : this._defenseur.niveauConstruction[10]));});
+        this._armeeAv.unite.forEach((elt, i) => {vieAttaquant[i] = this.calculerVieUnite(elt, i + 1, this._attaquant.niveauRecherche[RECH.BOUCLIER], 0, 0);});
+        this._armeeEnnemieAv.unite.forEach((elt, i) => {vieDefenseur[i] = this.calculerVieUnite(elt, i + 1, this._defenseur.niveauRecherche[RECH.BOUCLIER], this._lieu, this._lieu == LIEU.TERRAIN ? 0 : (this._lieu == LIEU.DOME ? this._defenseur.niveauConstruction[CONSTR.DOME] : this._defenseur.niveauConstruction[CONSTR.LOGE]));});
         // on repique à 10% si l'attaque est strictement supérieur à la vie en def
-        let replique = this.calculerReplique(this._armeeAv.getTotalAtt(this._attaquant.niveauRecherche[2]), vieDefenseur);
+        let replique = this.calculerReplique(this._armeeAv.getTotalAtt(this._attaquant.niveauRecherche[RECH.ARMES]), vieDefenseur.reduce((acc, val) => acc + val, 0));
         // tant qu'il rete de la vie sur la defense ou l'attaque on enchaine les tours
         while(vieAttaquant.reduce((acc, val) => {return acc + val;}, 0) > 0 && vieDefenseur.reduce((acc, val) => {return acc + val;}, 0) > 0){
-            baseDegatAtt = this._attaquant.niveauRecherche[2] ? this._armeeAp.getBaseAtt() : Math.ceil(this._armeeAp.getBaseAtt());
-            bonusDegatAtt = baseDegatAtt * this._attaquant.niveauRecherche[2] / 10;
+            baseDegatAtt = this._attaquant.niveauRecherche[RECH.ARMES] ? this._armeeAp.getBaseAtt() : Math.ceil(this._armeeAp.getBaseAtt());
+            bonusDegatAtt = baseDegatAtt * this._attaquant.niveauRecherche[RECH.ARMES] / 10;
             // le defenseur replique à 10% si l'attauant inglige suffisament de degat
-            baseDegatDef = this._defenseur.niveauRecherche[2] ? this._armeeEnnemieAp.getBaseDef() * replique : Math.ceil(this._armeeEnnemieAp.getBaseDef() * replique);
-            bonusDegatDef = baseDegatDef * this._defenseur.niveauRecherche[2] / 10;
+            baseDegatDef = this._defenseur.niveauRecherche[RECH.ARMES] ? this._armeeEnnemieAp.getBaseDef() * replique : Math.ceil(this._armeeEnnemieAp.getBaseDef() * replique);
+            bonusDegatDef = baseDegatDef * this._defenseur.niveauRecherche[RECH.ARMES] / 10;
             // l'attaquant inflige les degats en premier, on calcule l'armée aprés les degats et on met à jour la vie restante
             retourVieTmp = this.retirerVie(this._armeeEnnemieAp, vieDefenseur, baseDegatAtt + bonusDegatAtt);
             armeeDefTmp = retourVieTmp.armeeFinale;
@@ -563,29 +519,22 @@ class Combat
             this._armeeEnnemieAp = armeeDefTmp;
         }
         // le combat est terminé on remet le nombre d'unité sous forme d'entier
-        for(let i = 0 ; i < 14 ; i++){
+        for(let i = 0 ; i < NB_UNITES ; i++){
             this._armeeAp.unite[i] = Math.ceil(this._armeeAp.unite[i]);
             this._armeeEnnemieAp.unite[i] = Math.ceil(this._armeeEnnemieAp.unite[i]);
         }
-        //alert(this.calculeUniteXP(this._armeeAp, this.calculeRatioXPAttaquant()).unite);
         return this;
     }
-    /**
-    *
-    */
     calculerReplique(pointAtt, pointVie)
     {
         if(pointAtt > pointVie)
             return 0.1;
         return 1;
     }
-    /**
-    *
-    */
     retirerVie(armee, vieUnite, degatInflige)
     {
         let armeePerdu = new Armee();
-		armeePerdu.unite = armee.unite.slice(0);
+        armeePerdu.unite = armee.unite.slice(0);
         for(let i = 0 ; i < armeePerdu.unite.length ; i++){
             if(armeePerdu.unite[i]){ // si on a des unités
                 if(vieUnite[i] >= degatInflige){ // est ce que la vie de cette unité suffit pour couvrir les degat
@@ -601,9 +550,6 @@ class Combat
         }
         return {armeeFinale : armeePerdu, vieFinale : vieUnite};
     }
-    /**
-    *
-    */
     calculerVieUnite(nombre, unite, bonusBouclier, lieu, bonusLieu)
     {
         let vie = nombre * VIE_UNITE[unite] + Math.round(nombre * VIE_UNITE[unite] * bonusBouclier / 10);
@@ -619,48 +565,12 @@ class Combat
         }
         return vie;
     }
-    /**
-    *
-    */
-    calculeRatioXPAttaquant()
-    {
-        //let coeff = new Array(0, 0.05, 0.15);
-        //return Math.pow(this._armeeEnnemieAv.getPotentielXP() / this._armeeAv.getPotentielXP() * 0.66, 2) * (1 + 0.1 * EtableATT) * 1 / (1 + 0.1 * armesATT) * (1 + armesDef * 0.1) * 1 / (1 + 0.1 * bouclierAtt) * (1 + bouclierDef * 0.1 + (niveauLieuDef + 2) * coeff[this._lieu]);
-        return 0;
-    }
-    /**
-    *
-    */
-//    calculeRatioXPDefenseur()
-//    {
-//        let coef = new Array(0, 0.05, 0.15);
-//        return Math.pow(this._armeeAv.getPotentielXP() / this._armeeEnnemieAv.getPotentielXP() * 0.66, 2) * (1 + 0.1 * etableDef) * 1 / (1 + 0.1 * armesDef) * (1 + armesAtt * 0.1) * 1 / (1 + 0.1 * niveauBouclier + (niveauLieu + 2) * coef[this._lieu]) *  (1 + ennemieBouclier * 0.1);
-//    }
-//    $nous = $this->defenseur_RC;
-//    $lui = $this->attaquant_RC;
-//    $this->ratio_XP = pow($lui->get_PuissanceXP()/$nous->get_PuissanceXP()*0.66,2);
-   // $this->ratio_XP *= 1/(1 + 0.1*$nous->niveaux['bouclier'] + ($this->defenseur->niveaux['niveau_lieu'] + 2)*$coeffs[$this->defenseur->niveaux['lieu']]) *  (1 + $lui->niveaux['bouclier']*0.1);
-    /**
-    *
-    */
-    calculeUniteXP(armee, ratio)
-    {
-        let ordreXp = new Array(0, 1, 3, 4, 5, 7, 10, 12), armeeXP = new Armee();
-        ordreXP.forEach((val, i) => {armeeXP.unite[val] = Math.round(armee.unite[val] * ratio);});
-        return armee;
-    }
-    /**
-    *
-    */
     genererRC()
     {
         let boiteRC = new BoiteRapport(this._id, this._pointDeVue == 0 ? this.genererRCAttaquant() : this.genererRCDefenseur());
         boiteRC.afficher();
         return this;
     }
-    /**
-    *
-    */
     genererRCAttaquant()
     {
         this._rc = `<span class="gras">Vous attaquez ${this._lieu ? "la " + LIBELLE_LIEU[this._lieu] : "le " + LIBELLE_LIEU[this._lieu]} de Inconnu :</span><br/><br/>`;
@@ -688,9 +598,6 @@ class Combat
         }
         return this._rc;
     }
-    /**
-    *
-    */
     genererRCDefenseur()
     {
         this._rc = `<span class="gras">Inconnu attaque votre ${LIBELLE_LIEU[this._lieu]} :</span><br/><br/>`;

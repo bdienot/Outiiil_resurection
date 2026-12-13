@@ -1,12 +1,13 @@
 /*
- * BoiteRapport.js
+ * boite/Rapport.js
+ * Boîte d'affichage d'un rapport de combat analysé.
  * Hraesvelg
  **********************************************************************/
 
 /**
 * Classe permettant d'afficher un RC.
 *
-* @class BoiteRang
+* @class BoiteRapport
 * @constructor
 * @extends Boite
 */
@@ -16,40 +17,18 @@ class BoiteRapport extends Boite
     {
         super("o_boiteRapport" + id, "Rapport de combat", "<div class='o_contentRapport'>" + contenu + "</div>");
     }
-	/**
+    /**
     * Affiche la boite.
     *
     * @private
     * @method afficher
     */
-	afficher()
-	{
+    afficher()
+    {
         if(super.afficher()){
-            this.css().event();
+            this.event();
         }
         return this;
-	}
-	/**
-	* Applique le style propre à la boite.
-    *
-	* @private
-	* @method css
-	*/
-	css()
-	{
-        super.css();
-        return this;
     }
-	/**
-	* Ajoute les evenements propres à la boite.
-    *
-	* @private
-	* @method event
-	*/
-	event()
-	{
-        super.event();
-        return this;
-	}
 
 }

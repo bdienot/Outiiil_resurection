@@ -1,10 +1,13 @@
 /*
- * BoiteCombat.js
+ * boite/Combat.js
+ * Boîte Combat : analyse de rapport et de sonde, simulateur, et création des onglets Multi-flood et Temps de trajet.
  * Hraesvelg
+ * Analyse de sonde : adapté de Toolzzz (https://github.com/GuiEpi/toolzzz, GPL-3.0, GuiEpi).
  **********************************************************************/
 
 /**
-* Classe permettant d'analyser simuler et lancer des attaques.
+* Classe permettant d'analyser et de simuler des attaques ; crée aussi les onglets Multi-flood
+* (OngletMultiFlood) et Temps de trajet (OngletTrajet).
 *
 * @class BoiteCombat
 * @constructor
@@ -14,132 +17,211 @@ class BoiteCombat extends Boite
 {
     constructor()
     {
-        super("o_boiteCombat", "Outils d'Attaque", `<div id='o_tabsCombat' class='o_tabs'><ul><li><a href='#o_tabsCombat1'>Analyser</a></li><li><a href='#o_tabsCombat2'>Simuler</a></li><li><a href='#o_tabsCombat3'>Multi-flood</a></li><li><a href='#o_tabsCombat4'>Temps de trajet</a></li></ul><div id='o_tabsCombat1'/><div id='o_tabsCombat2'/><div id='o_tabsCombat3'/><div id='o_tabsCombat4'/></div>`);
+        super("o_boiteCombat", "Outils d'Attaque", `<div id='o_tabsCombat' class='o_tabs'><ul><li><a href='#o_tabsCombat1'>Analyser</a></li><li><a href='#o_tabsCombat2'>Simuler</a></li><li><a href='#o_tabsCombat3'>Multi-flood</a></li><li><a href='#o_tabsCombat4'>Temps de trajet</a></li></ul><div id='o_tabsCombat1'></div><div id='o_tabsCombat2'></div><div id='o_tabsCombat3'></div><div id='o_tabsCombat4'></div></div>`);
         /**
-        *
+        * Armée du joueur, lue sur Armee.php au premier placement (cf. _chargerArmee)
         */
         this._armee = null;
+        this._chargementArmee = null;
         /**
-        *
+        * Dernier combat simulé : armées avant et après, pour la bascule « Avant combat / Après combat »
         */
-        this._coordonnees = {};
+        this._dernierCombat = null;
+        /**
+        * Onglets Multi-flood et Temps de trajet, créés à l'affichage
+        */
+        this._multiFlood = null;
+        this._trajet = null;
     }
-	/**
+    /**
     * Affiche la boite.
     *
     * @private
     * @method afficher
     */
-	afficher()
-	{
+    afficher()
+    {
         if(super.afficher()){
-            $("#o_tabsCombat").tabs({disabled: [2], activate : (e ,ui) => {this.css();}}).removeClass("ui-widget");
-            this.analyser().simuler().calculatrice().css().event();
+            Boite.creerOnglets("#o_tabsCombat");
+            this.analyser().simuler();
+            this._multiFlood = new OngletMultiFlood($("#o_tabsCombat3")).afficher();
+            this._trajet = new OngletTrajet($("#o_tabsCombat4")).afficher();
+            this.event();
         }
         return this;
-	}
-	/**
-	* Applique le style propre à la boite.
-    *
-	* @private
-	* @method css
-	*/
-	css()
-	{
-        super.css();
-        $("#o_resultatCombat tr:even, .o_tabs .ui-widget-header .ui-tabs-anchor, #o_calculatriceCombat tr:even").css("background-color", monProfil.parametre["couleur2"].valeur);
-        $(".o_tabs .ui-widget-header .ui-tabs-anchor").css("background-color", monProfil.parametre["couleur2"].valeur);
-        $(".o_content a").unbind("mouseenter mouseleave").css("color", monProfil.parametre["couleurTexte"].valeur);
-        $(".o_content li:not(.ui-state-active) a").css("color", "inherit")
-        let matches = monProfil.parametre["couleurTexte"].valeur.match(/#([\da-f]{2})([\da-f]{2})([\da-f]{2})/i);
-        $(".o_content li:not(.ui-state-active):not(.ui-state-disabled) a").hover(
-            (e) => {$(e.currentTarget).css("color", "rgba(" + matches.slice(1).map((m) => {return parseInt(m, 16);}).concat('0.5') + ")");},
-            (e) => {$(e.currentTarget).css("color", "inherit");}
-        );
-        $(".o_content .ui-state-disabled a").css({cursor : "not-allowed", "pointer-events" : "all"});
-        return this;
     }
-	/**
-	* Ajoute les evenements propres à la boite.
-    *
-	* @private
-	* @method event
-	*/
-	event()
-	{
-        super.event();
-        return this;
-	}
     /**
-	* Formulaire pour analyser une rapport de combat.
+    * Formulaire pour analyser une rapport de combat.
     *
-	* @private
-	* @method analyse
-	*/
-	analyser()
-	{
-		$("#o_tabsCombat1").append("<textarea id='o_rcCombat' class='o_maxWidth' placeholder='Rapport de combat...'></textarea><div class='o_marginT15' style='max-height:200px;overflow:auto'><table id='o_resultatCombat' class='o_maxWidth'></table></div>");
+    * @private
+    * @method analyser
+    */
+    analyser()
+    {
+        $("#o_tabsCombat1").append("<textarea id='o_rcCombat' class='o_maxWidth' placeholder='Rapport de combat ou de sonde...'></textarea><div class='o_marginT15 o_defileCombat'><table id='o_resultatCombat' class='o_maxWidth'></table></div><div id='o_calcSonde' class='o_marginT15' style='display:none;'></div>");
         return this.eventAnalyser();
     }
-    /**
-    *
-    */
     eventAnalyser()
     {
-        // event Analyse
+        // event Analyse (l'avertissement n'est donné qu'une fois tant que le rapport reste illisible)
+        let averti = false;
         $("#o_rcCombat").on("input", (e) => {
-			let combat = new Combat({RC : e.currentTarget.value});
-			if(combat.analyse()){
+            let combat = new Combat({RC : e.currentTarget.value});
+            if(combat.analyse()){
+                averti = false;
                 $("#o_resultatCombat").html(combat.toHTMLBoite());
-                this.css();
-            }else
+                let sonde = combat.analyseSonde();
+                if(sonde)
+                    this.afficherCalcAttaque(sonde);
+                else
+                    $("#o_calcSonde").hide().empty().removeData("sonde");
+            }else if(!e.currentTarget.value.trim())
+                averti = false;
+            else if(!averti){
+                averti = true;
                 $.toast({...TOAST_WARNING, text : "Le rapport de combat ne peut pas être analysé."});
-		});
+            }
+        });
+        // formulaire de l'attaque envisagée sur la sonde (délégation : le panneau est reconstruit à chaque analyse)
+        $("#o_calcSonde").on("input", "input", () => {this.actualiserCalcAttaque();});
+        $("#o_calcSonde").on("click", "#o_calcPlacementArmee", () => {
+            this._chargerArmee().then(() => this.placerArmeeCalc(), () => {});
+            return false;
+        });
         return this;
     }
     /**
+    * Armée du joueur, lue une seule fois sur Armee.php (une seule lecture à la fois), comme
+    * BoiteChasse._chargerEtatReel. En cas d'échec un message est affiché et la lecture sera retentée.
     *
+    * @private
+    * @method _chargerArmee
+    * @return {Promise} l'armée
     */
+    _chargerArmee()
+    {
+        if(this._armee) return Promise.resolve(this._armee);
+        if(this._chargementArmee) return this._chargementArmee;
+        const armee = new Armee();
+        this._chargementArmee = Promise.resolve(armee.getArmee()).then((html) => {
+            armee.chargeData(html);
+            this._armee = armee;
+            return armee;
+        }).catch((e) => {
+            $.toast({...TOAST_ERROR, text : "Impossible de lire votre armée."});
+            throw e;
+        }).finally(() => {this._chargementArmee = null;});
+        return this._chargementArmee;
+    }
+    /**
+    * Panneau « Analyse de la sonde » : récapitulatif (multiplicateur de vie, FdF nécessaire, réplique)
+    * et formulaire de l'attaque envisagée avec les unités manquantes et la tenue de la JSN.
+    * Reprend la zone B26-K54 du tableur XP v1.04 de Calystène (feuille « Auto sur sonde »).
+    *
+    * @private
+    * @method afficherCalcAttaque
+    * @param {Object} sonde résultat de Combat.analyseSonde()
+    */
+    afficherCalcAttaque(sonde)
+    {
+        let html = `<hr/>
+            <div class="centre gras">Analyse de la sonde</div>
+            <table id="o_calcSondeRecap" class="o_maxWidth o_marginT15" cellspacing="0"><tbody>
+                <tr><td class="left">Multiplicateur de vie ennemi</td><td class="right">×${sonde.multiplicateur.toFixed(4)}</td><td class="left">Vie HB × 3</td><td class="right">${numeral(sonde.vieHBx3).format()}</td></tr>
+                <tr><td class="left small">${sonde.lieuTxt ? "(" + Utils.echapper(sonde.lieuTxt) + ")" : ""}</td><td></td><td class="left">Vie AB (lieu de la sonde)</td><td class="right">${numeral(Math.round(sonde.vieAB)).format()}</td></tr>
+                <tr class="gras"><td></td><td></td><td class="left">FdF AB nécessaire (réplique 10 %)</td><td class="right">${numeral(Math.round(sonde.fdfNecessaire)).format()}</td></tr>
+                <tr><td class="left">Armes de l'ennemi</td><td class="right">${sonde.armesEnnemi}</td><td class="left">Défense AB</td><td class="right">${numeral(sonde.defenseAB).format()}</td></tr>
+                <tr><td></td><td></td><td class="left">Réplique 10 %</td><td class="right">${numeral(Math.round(sonde.repliqueDef10)).format()}</td></tr>
+            </tbody></table>
+            <div class="o_marginT15 centre gras">Calcul de l'attaque à lancer</div>
+            <div class="centre o_marginT15">Niveau Armes <input id="o_calcArmes" type="number" min="0" max="50" value="${monProfil.niveauRecherche[RECH.ARMES]}"/> &nbsp; Niveau Bouclier <input id="o_calcBouclier" type="number" min="0" max="50" value="${monProfil.niveauRecherche[RECH.BOUCLIER]}"/></div>
+            <table id="o_calcAttaque" class="o_maxWidth o_marginT15" cellspacing="0">
+                <thead><tr><th class="left">Unité</th><th class="right"><span id="o_calcPlacementArmee" class="cursor" title="Placer / retirer votre armée">${IMG_FLECHE} Nb à envoyer ${IMG_FLECHE}</span></th><th class="right">Att AB</th><th class="right">Nb à ajouter pour la FdF</th></tr></thead>
+                <tbody>`;
+        for(let i = 1 ; i <= NB_UNITES ; i++)
+            html += `<tr><td class="left">${NOM_UNITE[i]}</td><td class="right"><input class="o_calcUnite right" data-idx="${i}" value="0" size="10"/></td><td class="right o_calcAtt" data-idx="${i}">0</td><td class="right o_calcAjout" data-idx="${i}">-</td></tr>`;
+        html += `</tbody>
+                <tfoot>
+                    <tr class="gras"><td class="left">Totaux</td><td class="right" id="o_calcNbTotal">0</td><td class="right" id="o_calcAttTotal">0</td><td></td></tr>
+                    <tr><td class="left" colspan="2">FdF AB nécessaire (réplique 10 %)</td><td class="right gras">${numeral(Math.round(sonde.fdfNecessaire)).format()}</td><td class="right" id="o_calcStatutAtt">-</td></tr>
+                    <tr><td class="left" colspan="2">JSN nécessaires (réplique 10 %)</td><td class="right gras" id="o_calcJsnNec">0</td><td class="right" id="o_calcStatutJsn">-</td></tr>
+                    <tr><td colspan="4" class="reduce"><em>Calculs basés sur le tableur XP v1.04 de Calystène (feuille « Auto sur sonde »).</em></td></tr>
+                </tfoot>
+            </table>`;
+        $("#o_calcSonde").html(html).data("sonde", sonde).show();
+        return this.actualiserCalcAttaque();
+    }
+    /**
+    * Remplit « Nb à envoyer » avec votre armée, ou vide les champs s'ils la contiennent déjà.
+    *
+    * @private
+    * @method placerArmeeCalc
+    */
+    placerArmeeCalc()
+    {
+        let saisie = [];
+        for(let i = 1 ; i <= NB_UNITES ; i++)
+            saisie.push(numeral($(`.o_calcUnite[data-idx='${i}']`).val()).value() || 0);
+        let identique = this._armee.unite.every((n, i) => n === saisie[i]);
+        for(let i = 1 ; i <= NB_UNITES ; i++)
+            $(`.o_calcUnite[data-idx='${i}']`).val(identique ? 0 : this._armee.unite[i - 1]);
+        return this.actualiserCalcAttaque();
+    }
+    /**
+    * Recalcule l'attaque par unité, le total, les unités à ajouter et la tenue de la JSN.
+    *
+    * @private
+    * @method actualiserCalcAttaque
+    */
+    actualiserCalcAttaque()
+    {
+        let sonde = $("#o_calcSonde").data("sonde");
+        if(!sonde) return this;
+        let unites = [];
+        for(let i = 1 ; i <= NB_UNITES ; i++)
+            unites.push(Math.max(0, numeral($(`.o_calcUnite[data-idx='${i}']`).val()).value() || 0));
+        let calcul = Combat.calculerAttaqueSonde(sonde, unites, Math.max(0, numeral($("#o_calcArmes").val()).value() || 0), Math.max(0, numeral($("#o_calcBouclier").val()).value() || 0));
+        for(let i = 1 ; i <= NB_UNITES ; i++){
+            $(`.o_calcAtt[data-idx='${i}']`).text(numeral(Math.round(calcul.attaque[i - 1])).format());
+            if(calcul.fdfOk)
+                $(`.o_calcAjout[data-idx='${i}']`).html("<span class='green'>FdF suffisante</span>");
+            else
+                $(`.o_calcAjout[data-idx='${i}']`).text(numeral(calcul.ajout[i - 1]).format());
+        }
+        $("#o_calcNbTotal").text(numeral(calcul.totalNb).format());
+        $("#o_calcAttTotal").text(numeral(Math.round(calcul.totalAtt)).format());
+        $("#o_calcStatutAtt").html(calcul.fdfOk ? "<span class='green'>OK</span>" : "<span class='red'>Alerte !</span>");
+        $("#o_calcJsnNec").text(numeral(calcul.jsnNecessaires).format());
+        $("#o_calcStatutJsn").html(calcul.jsnOk ? "<span class='green'>OK</span>" : "<span class='red'>Alerte !</span>");
+        return this;
+    }
     simuler()
     {
         let html = `<table id="o_simulateur">
             <tr><td valign="top">
                 <table id="o_simulateurArmee">
-                <tr style="display:none"><td id="o_switchAvantApres" colspan="5" class="centre">Avant combat / Après combat</td></td></tr>
-                <tr class="gras"><td><span id="o_placementAtt" class="cursor">${IMG_FLECHE} Attaquant ${IMG_FLECHE}</span> <span id="o_copierAtt">${IMG_COPY}</span></td><td colspan="3"><span id="o_switchArmee" class="cursor">${IMG_GAUCHE}  ${IMG_DROITE}</span></td><td><span id="o_copierDef">${IMG_COPY}</span> <span id="o_placementDef" class="cursor">${IMG_FLECHE} Défenseur ${IMG_FLECHE}</span></td>
-                <tr><td><input value='0' size='12' name='o_unite1_1'/></td><td colspan="3">${NOM_UNITE[1]}</td><td><input value='0' size='12' name='o_unite2_1'/></td></tr>
-                <tr><td><input value='0' size='12' name='o_unite1_2'/></td><td colspan="3">${NOM_UNITE[2]}</td><td><input value='0' size='12' name='o_unite2_2'/></td></tr>
-                <tr><td><input value='0' size='12' name='o_unite1_3'/></td><td colspan="3">${NOM_UNITE[3]}</td><td><input value='0' size='12' name='o_unite2_3'/></td></tr>
-                <tr><td><input value='0' size='12' name='o_unite1_4'/></td><td colspan="3">${NOM_UNITE[4]}</td><td><input value='0' size='12' name='o_unite2_4'/></td></tr>
-                <tr><td><input value='0' size='12' name='o_unite1_5'/></td><td colspan="3">${NOM_UNITE[5]}</td><td><input value='0' size='12' name='o_unite2_5'/></td></tr>
-                <tr><td><input value='0' size='12' name='o_unite1_6'/></td><td colspan="3">${NOM_UNITE[6]}</td><td><input value='0' size='12' name='o_unite2_6'/></td></tr>
-                <tr><td><input value='0' size='12' name='o_unite1_7'/></td><td colspan="3">${NOM_UNITE[7]}</td><td><input value='0' size='12' name='o_unite2_7'/></td></tr>
-                <tr><td><input value='0' size='12' name='o_unite1_8'/></td><td colspan="3">${NOM_UNITE[8]}</td><td><input value='0' size='12' name='o_unite2_8'/></td></tr>
-                <tr><td><input value='0' size='12' name='o_unite1_9'/></td><td colspan="3">${NOM_UNITE[9]}</td><td><input value='0' size='12' name='o_unite2_9'/></td></tr>
-                <tr><td><input value='0' size='12' name='o_unite1_10'/></td><td colspan="3">${NOM_UNITE[10]}</td><td><input value='0' size='12' name='o_unite2_10'/></td></tr>
-                <tr><td><input value='0' size='12' name='o_unite1_11'/></td><td colspan="3">${NOM_UNITE[11]}</td><td><input value='0' size='12' name='o_unite2_11'/></td></tr>
-                <tr><td><input value='0' size='12' name='o_unite1_12'/></td><td colspan="3">${NOM_UNITE[12]}</td><td><input value='0' size='12' name='o_unite2_12'/></td></tr>
-                <tr><td><input value='0' size='12' name='o_unite1_13'/></td><td colspan="3">${NOM_UNITE[13]}</td><td><input value='0' size='12' name='o_unite2_13'/></td></tr>
-                <tr><td><input value='0' size='12' name='o_unite1_14'/></td><td colspan="3">${NOM_UNITE[14]}</td><td><input value='0' size='12' name='o_unite2_14'/></td></tr>
+                <tr style="display:none"><td id="o_switchAvantApres" colspan="5" class="centre">Avant combat / Après combat</td></tr>
+                <tr class="gras"><td><span id="o_placementAtt" class="cursor">${IMG_FLECHE} Attaquant ${IMG_FLECHE}</span> <span id="o_copierAtt">${IMG_COPY}</span></td><td colspan="3"><span id="o_switchArmee" class="cursor">${IMG_GAUCHE}  ${IMG_DROITE}</span></td><td><span id="o_copierDef">${IMG_COPY}</span> <span id="o_placementDef" class="cursor">${IMG_FLECHE} Défenseur ${IMG_FLECHE}</span></td></tr>
+                ${NOM_UNITE.slice(1, 15).map((nom, i) => `<tr><td><input value='0' size='12' name='o_unite1_${i + 1}'/></td><td colspan="3">${nom}</td><td><input value='0' size='12' name='o_unite2_${i + 1}'/></td></tr>`).join("")}
                 <tr><td id="o_vieAtt" class="right">0</td><td>${IMG_VIE}</td><td>Vie</td><td>${IMG_VIE}</td><td id="o_vieDef" class="right">0</td></tr>
                 <tr><td id="o_degatAtt" class="right">0</td><td>${IMG_ATT}</td><td>Dégât</td><td>${IMG_DEF}</td><td id="o_degatDef" class="right">0</td></tr>
                 </table>
             </td><td valign="top">
                 <table id="o_simulateurNiveau">
-                <tr class="gras entete"><td id="o_bonusAtt" class="cursor">${IMG_FLECHE} Attaquant ${IMG_FLECHE}</td><td colspan="2"></td><td id="o_bonusDef" class="cursor">${IMG_FLECHE} Défenseur ${IMG_FLECHE}</td>
-                <tr><td><input id="o_bouclier1" value='${monProfil.niveauRecherche[1]}' size='6' name='o_bouclier1'/></td><td colspan="2">Bouclier</td><td><input id="o_bouclier2" value='${monProfil.niveauRecherche[1]}' size='6' name='o_bouclier2'/></td></tr>
-                <tr><td><input id="o_armes1" value='${monProfil.niveauRecherche[2]}' size='6' name='o_armes1'/></td><td colspan="2">Armes</td><td><input id="o_armes2" value='${monProfil.niveauRecherche[2]}' size='6' name='o_armes2'/></td></tr>
-                <tr><td><input id="o_etable1" value='${monProfil.niveauConstruction[12]}' size='6' name='o_etable1'/></td><td colspan="2">Etable à cochenilles</td><td><input id="o_etable2" value='${monProfil.niveauConstruction[12]}' size='6' name='o_etable2'/></td></tr>
+                <tr class="gras entete"><td id="o_bonusAtt" class="cursor">${IMG_FLECHE} Attaquant ${IMG_FLECHE}</td><td colspan="2"></td><td id="o_bonusDef" class="cursor">${IMG_FLECHE} Défenseur ${IMG_FLECHE}</td></tr>
+                <tr><td><input id="o_bouclier1" value='${monProfil.niveauRecherche[RECH.BOUCLIER]}' size='6' name='o_bouclier1'/></td><td colspan="2">Bouclier</td><td><input id="o_bouclier2" value='${monProfil.niveauRecherche[RECH.BOUCLIER]}' size='6' name='o_bouclier2'/></td></tr>
+                <tr><td><input id="o_armes1" value='${monProfil.niveauRecherche[RECH.ARMES]}' size='6' name='o_armes1'/></td><td colspan="2">Armes</td><td><input id="o_armes2" value='${monProfil.niveauRecherche[RECH.ARMES]}' size='6' name='o_armes2'/></td></tr>
+                <tr><td><input id="o_etable1" value='${monProfil.niveauConstruction[CONSTR.ETABLE_COCHENILLES]}' size='6' name='o_etable1'/></td><td colspan="2">Etable à cochenilles</td><td><input id="o_etable2" value='${monProfil.niveauConstruction[CONSTR.ETABLE_COCHENILLES]}' size='6' name='o_etable2'/></td></tr>
                 <tr><td colspan="4" height="20"></td></tr>
                 <tr class="gras entete centre"><td id="o_bonusLieu" colspan="4" class="cursor">${IMG_FLECHE} Lieu ${IMG_FLECHE}</td></tr>
                 <tr><td></td><td class="right"><input id="o_terrain" type="radio" name="o_lieu" value="${LIEU.TERRAIN}" checked></td><td class="left">Terrain</td><td></td></tr>
-                <tr><td></td><td class="right"><input id="o_dome" type="radio" value="${LIEU.DOME}" name="o_lieu"></td><td class="left">Dome</td><td><input id="o_domeNiveau" value='${monProfil.niveauConstruction[9]}' size='6' name='o_dome'/></td></tr>
-                <tr><td></td><td class="right"><input id="o_loge" type="radio" value="${LIEU.LOGE}" name="o_lieu"></td><td class="left">Loge</td><td><input id="o_logeNiveau" value='${monProfil.niveauConstruction[10]}' size='6' name='o_loge'/></td></tr>
-                <tr><td colspan="4" height="20"></td></td></tr>
+                <tr><td></td><td class="right"><input id="o_dome" type="radio" value="${LIEU.DOME}" name="o_lieu"></td><td class="left">Dome</td><td><input id="o_domeNiveau" value='${monProfil.niveauConstruction[CONSTR.DOME]}' size='6' name='o_dome'/></td></tr>
+                <tr><td></td><td class="right"><input id="o_loge" type="radio" value="${LIEU.LOGE}" name="o_lieu"></td><td class="left">Loge</td><td><input id="o_logeNiveau" value='${monProfil.niveauConstruction[CONSTR.LOGE]}' size='6' name='o_loge'/></td></tr>
+                <tr><td colspan="4" height="20"></td></tr>
                 <tr class="gras entete centre"><td colspan="5">Position</td></tr>
                 <tr><td id="o_positionAtt" class="gras">Attaquant</td><td colspan="2"><div id="o_positionJoueur"></div></td><td id="o_positionDef">Défenseur</td></tr>
-                <tr><td colspan="4" height="20"></td></td></tr>
-                <tr><td colspan="4" class="centre"><button id="o_simuler" class="o_button">Simuler</button></td></td></tr>
+                <tr><td colspan="4" height="20"></td></tr>
+                <tr><td colspan="4" class="centre"><button id="o_simuler" class="o_button">Simuler</button></td></tr>
                 </table>
             </td></tr>
             </table>`;
@@ -164,42 +246,34 @@ class BoiteCombat extends Boite
         return this.eventSimulateur();
     }
     /**
+    * Evénements du simulateur : armées, niveaux, simulation et bascule avant / après combat.
     *
+    * @private
+    * @method eventSimulateur
     */
     eventSimulateur()
     {
-        $("#o_simulateurArmee input").on("input spin", (e, ui) => {
-			let nombre = numeral(ui ? ui.value : e.currentTarget.value).value();
-            let name = $(e.currentTarget).attr("name"), armee = new Armee();
-            // si le name contient 1 c'est l'attaquant sinon la defense
-            if(name.includes("1_"))
-                this.actualiserStatistique(name, nombre);
-            else
-                this.actualiserStatistique("", 0, name, nombre);
-            $(e.currentTarget).spinner("value", nombre);
-		});
-        $("#o_placementAtt").click((e) => {
-            if(this._armee)
-                this.placerArmee(1).actualiserStatistique();
-            else{
-                this._armee = new Armee();
-                this._armee.getArmee().then((data) => {
-                    this._armee.chargeData(data);
-                    this.placerArmee(1).actualiserStatistique();
-                });
-            }
+        this._evenementsArmees()._evenementsNiveaux();
+        $("#o_simuler").click((e) => {
+            this.lancerSimulation();
             return false;
         });
-        $("#o_placementDef").click((e) => {
-            if(this._armee)
-                this.placerArmee(0).actualiserStatistique();
-            else{
-                this._armee = new Armee();
-                this._armee.getArmee().then((data) => {
-                    this._armee.chargeData(data);
-                    this.placerArmee(0).actualiserStatistique();
-                });
-            }
+        $("#o_switchAvantApres").click(() => {this.basculerAvantApres();});
+        return this;
+    }
+    /**
+    * Saisie, placement, permutation et import des armées du simulateur.
+    *
+    * @private
+    * @method _evenementsArmees
+    */
+    _evenementsArmees()
+    {
+        // la saisie est réécrite dans le champ avant le calcul : les statistiques relisent tous les champs
+        Boite.saisieNombre("#o_simulateurArmee input", () => {this.actualiserStatistique();});
+        $("#o_placementAtt, #o_placementDef").click((e) => {
+            const camp = e.currentTarget.id === "o_placementAtt" ? 1 : 2;
+            this._chargerArmee().then(() => this.placerArmee(camp).actualiserStatistique(), () => {});
             return false;
         });
         $("#o_switchArmee").click((e) => {
@@ -208,133 +282,125 @@ class BoiteCombat extends Boite
         });
         $("#o_copierAtt").click((e) => {this.copierCollerArmee("ATT");});
         $("#o_copierDef").click((e) => {this.copierCollerArmee("DEF");});
-        // event sur les bonus joueurs
-        $("#o_bonusAtt").click((e) => {
-            $("#o_armes1").spinner("value", $("#o_armes1").spinner("value") == monProfil.niveauRecherche[2] ? 0 : monProfil.niveauRecherche[2]);
-            $("#o_bouclier1").spinner("value", $("#o_bouclier1").spinner("value") == monProfil.niveauRecherche[1] ? 0 : monProfil.niveauRecherche[1]);
-            $("#o_etable1").spinner("value", $("#o_etable1").spinner("value") == monProfil.niveauConstruction[12] ? 0 : monProfil.niveauConstruction[12]);
-            this.actualiserStatistique();
-            return false;
-        });
-        $("#o_bonusDef").click((e) => {
-            $("#o_armes2").spinner("value", $("#o_armes2").spinner("value") ==  monProfil.niveauRecherche[2] ? 0 : monProfil.niveauRecherche[2]);
-            $("#o_bouclier2").spinner("value", $("#o_bouclier2").spinner("value") == monProfil.niveauRecherche[1] ? 0 : monProfil.niveauRecherche[1]);
-            $("#o_etable2").spinner("value", $("#o_etable2").spinner("value") == monProfil.niveauConstruction[12] ? 0 : monProfil.niveauConstruction[12]);
-            this.actualiserStatistique();
-            return false;
-        });
-        $("#o_bouclier1").on("input spin", (e, ui) => {this.actualiserStatistique("", 0, "", 0, numeral(ui ? ui.value : e.currentTarget.value).value());});
-        $("#o_armes1").on("input spin", (e, ui) => {this.actualiserStatistique("", 0, "", 0, -1, numeral(ui ? ui.value : e.currentTarget.value).value());});
-        $("#o_bouclier2").on("input spin", (e, ui) => {this.actualiserStatistique("", 0, "", 0, -1, -1, numeral(ui ? ui.value : e.currentTarget.value).value());});
-        $("#o_armes2").on("input spin", (e, ui) => {this.actualiserStatistique("", 0, "", 0, -1, -1, -1, numeral(ui ? ui.value : e.currentTarget.value).value());});
-        // event bonus lieu
-        $("#o_simulateurNiveau input[name='o_lieu']").change((e) => {this.actualiserStatistique();});
-        $("#o_bonusLieu").click((e) => {
-            $("#o_domeNiveau").spinner("value", $("#o_domeNiveau").spinner("value") == monProfil.niveauConstruction[9] ? 0 : monProfil.niveauConstruction[9]);
-            $("#o_logeNiveau").spinner("value", $("#o_logeNiveau").spinner("value") == monProfil.niveauConstruction[10] ? 0 : monProfil.niveauConstruction[10]);
-            this.actualiserStatistique();
-            return false;
-        });
-        $("#o_domeNiveau").on("input spin", (e, ui) => {this.actualiserStatistique("", 0, "", 0, -1, -1, -1, -1, numeral(ui ? ui.value : e.currentTarget.value).value());});
-        $("#o_logeNiveau").on("input spin", (e, ui) => {this.actualiserStatistique("", 0, "", 0, -1, -1, -1, -1, -1, numeral(ui ? ui.value : e.currentTarget.value).value());});
-        $("#o_simuler").click((e) => {
-            this.lancerSimulation();
-            return false;
-        });
         return this;
     }
     /**
+    * Niveaux des joueurs et du lieu : saisie et bascule entre les niveaux du joueur et 0.
     *
+    * @private
+    * @method _evenementsNiveaux
     */
+    _evenementsNiveaux()
+    {
+        // bonus joueurs et lieu : bascule entre les niveaux du joueur et 0
+        const basculer = (ids, valeurs) => {
+            Boite.basculerNiveaux(ids, valeurs);
+            this.actualiserStatistique();
+            return false;
+        };
+        const niveauxJoueur = () => [monProfil.niveauRecherche[RECH.ARMES], monProfil.niveauRecherche[RECH.BOUCLIER], monProfil.niveauConstruction[CONSTR.ETABLE_COCHENILLES]];
+        $("#o_bonusAtt").click(() => basculer(["#o_armes1", "#o_bouclier1", "#o_etable1"], niveauxJoueur()));
+        $("#o_bonusDef").click(() => basculer(["#o_armes2", "#o_bouclier2", "#o_etable2"], niveauxJoueur()));
+        // niveaux : lors d'un « spin », le champ ne prend sa nouvelle valeur qu'après l'événement, d'où le calcul différé
+        $("#o_bouclier1, #o_armes1, #o_bouclier2, #o_armes2, #o_domeNiveau, #o_logeNiveau").on("input spin", () => {setTimeout(() => this.actualiserStatistique(), 0);});
+        // event bonus lieu
+        $("#o_simulateurNiveau input[name='o_lieu']").change((e) => {this.actualiserStatistique();});
+        $("#o_bonusLieu").click(() => basculer(["#o_domeNiveau", "#o_logeNiveau"], [monProfil.niveauConstruction[CONSTR.DOME], monProfil.niveauConstruction[CONSTR.LOGE]]));
+        return this;
+    }
+    /**
+    * Armées avant / après le dernier combat simulé : si le formulaire a l'armée après on remet l'armée avant, sinon l'armée après.
+    *
+    * @private
+    * @method basculerAvantApres
+    */
+    basculerAvantApres()
+    {
+        const c = this._dernierCombat;
+        if(!c) return this;
+        const apres = [[1, c.armee1Ap], [2, c.armee2Ap]].every(([camp, armee]) => this._lireArmee(camp).every((n, i) => n == armee.unite[i]));
+        return this._ecrireArmee(1, (apres ? c.armee1 : c.armee1Ap).unite)._ecrireArmee(2, (apres ? c.armee2 : c.armee2Ap).unite).actualiserStatistique();
+    }
     lancerSimulation()
     {
-        let uniteATT = {}, uniteDef = {};
-        // données attaquant
-        $("#o_simulateurArmee tr:gt(1)").find("input:eq(0)").each((i, elt) => {uniteATT[NOM_UNITE[i + 1]] = $(elt).spinner("value");});
-        // données defenseur
-        $("#o_simulateurArmee tr:gt(1)").find("input:eq(1)").each((i, elt) => {uniteDef[NOM_UNITE[i + 1]] = $(elt).spinner("value");});
+        let attaquant = new Armee(), defenseur = new Armee();
+        attaquant.unite = this._lireArmee(1);
+        defenseur.unite = this._lireArmee(2);
         // preparation du combat
-        let combat = new Combat({id : moment().valueOf(),lieu : $("input[name='o_lieu']:checked").val(), attaquant : new Armee({unite : uniteATT}), defenseur : new Armee({unite : uniteDef}), pointDeVue : $("#o_positionJoueur").slider("value")});
+        let combat = new Combat({id : moment().valueOf(), lieu : $("input[name='o_lieu']:checked").val(), attaquant, defenseur, pointDeVue : $("#o_positionJoueur").slider("value")});
         // modification des niveaux des joueurs
-        combat.attaquant.niveauRecherche[1] = $("#o_bouclier1").spinner("value");
-        combat.attaquant.niveauRecherche[2] = $("#o_armes1").spinner("value");
-        combat.defenseur.niveauRecherche[1] = $("#o_bouclier2").spinner("value");
-        combat.defenseur.niveauRecherche[2] = $("#o_armes2").spinner("value");
-        combat.defenseur.niveauConstruction[9] = $("#o_domeNiveau").spinner("value");
-        combat.defenseur.niveauConstruction[10] = $("#o_logeNiveau").spinner("value");
+        combat.attaquant.niveauRecherche[RECH.BOUCLIER] = $("#o_bouclier1").spinner("value");
+        combat.attaquant.niveauRecherche[RECH.ARMES] = $("#o_armes1").spinner("value");
+        combat.defenseur.niveauRecherche[RECH.BOUCLIER] = $("#o_bouclier2").spinner("value");
+        combat.defenseur.niveauRecherche[RECH.ARMES] = $("#o_armes2").spinner("value");
+        combat.defenseur.niveauConstruction[CONSTR.DOME] = $("#o_domeNiveau").spinner("value");
+        combat.defenseur.niveauConstruction[CONSTR.LOGE] = $("#o_logeNiveau").spinner("value");
         // lancement du combat
         if(combat.armee1.getSommeUnite() && combat.armee2.getSommeUnite()){
             combat.simuler().genererRC();
-            // affichage des armées retours dans le formulaire
-            for(let i = 0 ; i < 14 ; i++){
-                $("input[name='o_unite1_" + (i + 1) + "']").spinner("value", combat.armee1Ap.unite[i]);
-                $("input[name='o_unite2_" + (i + 1) + "']").spinner("value", combat.armee2Ap.unite[i]);
-            }
-            this.actualiserStatistique();
-            // ajout de l'event pour switch les armées avant et aprés combat
-            $("#o_switchAvantApres").off().click((e) => {
-                let armeeAttTmp = new Array(), armeeDefTmp = new Array();
-                for(let i = 0 ; i < 14 ; i++){
-                    armeeAttTmp.push($("input[name='o_unite1_" + (i + 1) + "']").spinner("value"));
-                    armeeDefTmp.push($("input[name='o_unite2_" + (i + 1) + "']").spinner("value"));
-                }
-                // si dans le formulaire on a l'armée aprés on plalce l'armée avant sinon l'armée aprés
-                if(combat.armee1Ap.unite.every((elt, i) => {return elt == armeeAttTmp[i];}) && combat.armee2Ap.unite.every((elt, i) => {return elt == armeeDefTmp[i];})){
-                    for(let i = 0 ; i < 14 ; i++){
-                        $("input[name='o_unite1_" + (i + 1) + "']").spinner("value", combat.armee1.unite[i]);
-                        $("input[name='o_unite2_" + (i + 1) + "']").spinner("value", combat.armee2.unite[i]);
-                    }
-                }else{
-                    for(let i = 0 ; i < 14 ; i++){
-                        $("input[name='o_unite1_" + (i + 1) + "']").spinner("value", combat.armee1Ap.unite[i]);
-                        $("input[name='o_unite2_" + (i + 1) + "']").spinner("value", combat.armee2Ap.unite[i]);
-                    }
-                }
-                this.actualiserStatistique();
-            }).parent().show();
+            // affichage des armées retours dans le formulaire, et de la bascule avant / après combat
+            this._dernierCombat = combat;
+            this._ecrireArmee(1, combat.armee1Ap.unite)._ecrireArmee(2, combat.armee2Ap.unite).actualiserStatistique();
+            $("#o_switchAvantApres").parent().show();
         }else
             $.toast({...TOAST_ERROR, text : "Le combat ne peut pas etre simulé : aucune unité."});
         return this;
     }
     /**
+    * Champ du simulateur pour une unité d'un camp.
     *
+    * @private
+    * @method _champArmee
+    * @param {Integer} camp 1 : attaquant, 2 : défenseur
+    * @param {Integer} i indice de l'unité (0 à NB_UNITES - 1)
     */
-    placerArmee(position)
+    _champArmee(camp, i)
     {
-        let armeeTmp = new Array();
-        if(position){
-            // on prepare un tableau des unités pour savoir si on renseigne l'armée ou on vide des champs
-            for(let i = 0 ; i < this._armee.unite.length ; i++) armeeTmp.push($(`#o_simulateurArmee tr:eq(${i + 1}) input:eq(0)`).spinner("value"));
-            if(this._armee.unite.every((elt, i) => {return elt == armeeTmp[i];})){
-                for(let i = 0 ; i < this._armee.unite.length ; i++)
-                    $(`#o_simulateurArmee tr:eq(${i + 2}) input:eq(0)`).spinner("value", 0);
-            }else{
-                for(let i = 0 ; i < this._armee.unite.length ; i++)
-                    $(`#o_simulateurArmee tr:eq(${i + 2}) input:eq(0)`).spinner("value", this._armee.unite[i]);
-            }
-        }else{
-            for(let i = 0 ; i < this._armee.unite.length ; i++) armeeTmp.push($(`#o_simulateurArmee tr:eq(${i + 1}) input:eq(1)`).spinner("value"));
-            if(this._armee.unite.every((elt, i) => {return elt == armeeTmp[i];})){
-                for(let i = 0 ; i < this._armee.unite.length ; i++)
-                    $(`#o_simulateurArmee tr:eq(${i + 2}) input:eq(1)`).spinner("value", 0);
-            }else{
-                for(let i = 0 ; i < this._armee.unite.length ; i++)
-                    $(`#o_simulateurArmee tr:eq(${i + 2}) input:eq(1)`).spinner("value", this._armee.unite[i]);
-            }
-        }
+        return $(`#o_simulateurArmee input[name='o_unite${camp}_${i + 1}']`);
+    }
+    /**
+    * Armée saisie dans le simulateur pour un camp (valeurs des spinners, null si un champ est vide).
+    *
+    * @private
+    * @method _lireArmee
+    * @param {Integer} camp 1 : attaquant, 2 : défenseur
+    * @return {Array} NB_UNITES nombres
+    */
+    _lireArmee(camp)
+    {
+        return Array.from({length : NB_UNITES}, (v, i) => this._champArmee(camp, i).spinner("value"));
+    }
+    /**
+    * Remplit le simulateur avec une armée pour un camp.
+    *
+    * @private
+    * @method _ecrireArmee
+    * @param {Integer} camp 1 : attaquant, 2 : défenseur
+    * @param {Array} unites
+    */
+    _ecrireArmee(camp, unites)
+    {
+        for(let i = 0 ; i < NB_UNITES ; i++)
+            this._champArmee(camp, i).spinner("value", unites[i]);
         return this;
     }
     /**
+    * Place l'armée du joueur dans un camp, ou vide les champs si elle y est déjà.
     *
+    * @private
+    * @method placerArmee
+    * @param {Integer} camp 1 : attaquant, 2 : défenseur
     */
+    placerArmee(camp)
+    {
+        const saisie = this._lireArmee(camp), dejaPlacee = this._armee.unite.every((nombre, i) => nombre == saisie[i]);
+        return this._ecrireArmee(camp, dejaPlacee ? new Array(NB_UNITES).fill(0) : this._armee.unite);
+    }
     permuterArmee()
     {
         // switch des armées
-        for(let i = 0 ; i < 14 ; i++){
-            let valueTmp = $("input[name='o_unite1_" + (i + 1) + "']").spinner("value");
-            $("input[name='o_unite1_" + (i + 1) + "']").spinner("value", $("input[name='o_unite2_" + (i + 1) + "']").spinner("value"));
-            $("input[name='o_unite2_" + (i + 1) + "']").spinner("value", valueTmp);
-        }
+        const attaquant = this._lireArmee(1);
+        this._ecrireArmee(1, this._lireArmee(2))._ecrireArmee(2, attaquant);
         // switch des bonus
         let tmpBonusArme = $("#o_armes1").spinner("value"), tmpBonusBouclier = $("#o_bouclier1").spinner("value");
         $("#o_armes1").spinner("value", $("#o_armes2").spinner("value"));
@@ -347,38 +413,37 @@ class BoiteCombat extends Boite
         return this;
     }
     /**
+    * Vie et dégâts des deux armées du simulateur, d'après les valeurs des champs.
     *
+    * @private
+    * @method actualiserStatistique
     */
-    actualiserStatistique(nameAtt = "", valueAtt = 0, nameDef = "", valueDef = 0, bouclier1 = -1, armes1 = -1, bouclier2 = -1, armes2 = -1, niveauDome = -1, niveauLoge = -1)
+    actualiserStatistique()
     {
-        let armesAtt = armes1 != -1 ? armes1 : $("#o_armes1").spinner("value"), bouclierAtt = bouclier1 != -1 ? bouclier1 : $("#o_bouclier1").spinner("value");
-        let armesDef = armes2 != -1 ? armes2 : $("#o_armes2").spinner("value"), bouclierDef = bouclier2 != -1 ? bouclier2 : $("#o_bouclier2").spinner("value");
+        let armesAtt = $("#o_armes1").spinner("value"), bouclierAtt = $("#o_bouclier1").spinner("value");
+        let armesDef = $("#o_armes2").spinner("value"), bouclierDef = $("#o_bouclier2").spinner("value");
         let lieu = parseInt($("#o_simulateurNiveau input[name='o_lieu']:checked").val()), bonusLieu = 0;
         switch(lieu){
             case LIEU.DOME :
-                bonusLieu = niveauDome != -1 ? niveauDome : $("#o_domeNiveau").spinner("value");
+                bonusLieu = $("#o_domeNiveau").spinner("value");
                 break;
             case LIEU.LOGE :
-                bonusLieu = niveauLoge != -1 ? niveauLoge : $("#o_logeNiveau").spinner("value");
+                bonusLieu = $("#o_logeNiveau").spinner("value");
                 break;
             default :
                 break;
         }
         let armee = new Armee();
         // données attaquant
-        $("#o_simulateurArmee tr:gt(1)").find("input:eq(0)").each((i, elt) => {armee.unite[i] = $(elt).attr("name") == nameAtt ? valueAtt : $(elt).spinner("value");});
+        armee.unite = this._lireArmee(1);
         $("#o_vieAtt").text(numeral(armee.getTotalVie(bouclierAtt)).format());
         $("#o_degatAtt").text(numeral(armee.getTotalAtt(armesAtt)).format());
         // données defenseur
-        armee = new Armee();
-        $("#o_simulateurArmee tr:gt(1)").find("input:eq(1)").each((i, elt) => {armee.unite[i] = $(elt).attr("name") == nameDef ? valueDef : $(elt).spinner("value");});
+        armee.unite = this._lireArmee(2);
         $("#o_vieDef").text(numeral(armee.getTotalVie(bouclierDef, lieu, bonusLieu)).format());
         $("#o_degatDef").text(numeral(armee.getTotalDef(armesDef)).format());
         return this;
     }
-    /**
-    *
-    */
     copierCollerArmee(position)
     {
         if($("#o_divccarmee").length){
@@ -388,13 +453,13 @@ class BoiteCombat extends Boite
             $("body").append(`<div class="voile" id="o_divccarmee">
                 <div class="message_voile">
                     <input type="hidden" id="o_camp" value="${position}"/>Importer une Armée
-                    <textarea id="o_textAreaArmee" name="textAreaArmee" rows="9" cols="50" style="width:100%;"></textarea>
+                    <textarea id="o_textAreaArmee" name="textAreaArmee" rows="9" cols="50" class="o_maxWidth"></textarea>
                     <p>
                         <input id="o_annulerCopie" type="button" value="Annuler"/>
                         <input id="o_afficherAide" type="button" value="Aide"/>
                         <input id="o_importerArmee" type="button" value="Valider" />
                     </p>
-                    <p id="o_aideCopierArmee" style="text-align:left; font-size: 0.8em;display:none">
+                    <p id="o_aideCopierArmee" class="left small" style="display:none;">
                         Vous pouvez importer une armée de plusieurs façons :
                         <br/>- Ecrire directement une phrase : je veux 30 jsn et 27 artilleuses et encore 50 jeunes soldates naines.
                         <br/>- Copiez une armée de Fourmizzz (Rapport de combat, Page Armée, Armée en attaque...).
@@ -416,10 +481,9 @@ class BoiteCombat extends Boite
                 return false;
             });
             $("#o_importerArmee").click((e) => {
-                let armee = new Armee(), camp = $("#o_camp").val() == "ATT" ? 1 : 2;
+                let armee = new Armee(), camp = $("#o_camp").val() === "ATT" ? 1 : 2;
                 armee.parseArmee($("#o_textAreaArmee").val());
-                for(let i = 0 ; i < armee.unite.length ; i++)
-                    $("input[name='o_unite" + camp + "_" + (i + 1) + "']").spinner("value", armee.unite[i]);
+                this._ecrireArmee(camp, armee.unite);
                 $("#o_divccarmee").hide();
                 $("#o_textAreaArmee").val("");
                 this.actualiserStatistique();
@@ -427,207 +491,20 @@ class BoiteCombat extends Boite
             });
         }
     }
-	/**
-	* Affiche une calculatrice pour calculer les temps de trajets, les horraires.
-    *
-	* @private
-	* @method calculatrice
-	*/
-	calculatrice()
-	{
-        let html = `<table id="o_calculatriceCombat" class="centre">
-            <thead><tr><th id="o_placementJ" class="cursor" colspan="2">${IMG_FLECHE} Joueur 1 ${IMG_FLECHE}</th><th></th><th>Joueur ou Alliance</th></tr></thead>
-            <tr><td></td><td><input type="text" id="o_pseudoTemps" placeholder="Pseudo"/></td><td>-></td><td><input type="text" id="o_cibleJoueurTemps" placeholder="Pseudo1, Pseudo2..."/> <input type="text" id="o_cibleTagTemps" placeholder="tag1, tag2..."/></td></tr>
-            <tr><td>Vitesse d'attaque</td><td><input type="number" id="o_vaTemps" value="0" min="0" max="50"/></td><td></td><td></td></tr>
-            <tr><td>Dernier mouvement</td><td><input id="o_dernierMvt" placeholder="JJ-MM-AAAA HH:mm"/></td><td></td><td><button id="o_calculerTemps">Calculer</button></td></tr>
-            <tr class="reduce"><td colspan="4"><em>Le temps maximal d'un trajet est de <span id="o_indicationTemps">${this.calculerLimiteTemps(0)}</span>.</em></td></tr>
-            </table>`;
-		$("#o_tabsCombat4").append(html);
-        return this.eventCalculatrice();
-	}
     /**
+    * Autocomplétion d'un pseudo (3 lettres au moins), partagée par les onglets Multi-flood et Temps de trajet.
     *
+    * @method autocompleteJoueur
+    * @param {String} selecteur
+    * @param {Object} options options de autocomplete() en plus
     */
-    eventCalculatrice()
+    static autocompleteJoueur(selecteur, options = {})
     {
-        $("#o_placementJ").click(() => {
-            // si les infos sont deja renseigné on vide
-            if($("#o_pseudoTemps").val() == monProfil.pseudo){
-                $("#o_pseudoTemps").val("");
-                $("#o_vaTemps").val(0);
-                $("#o_indicationTemps").text(this.calculerLimiteTemps(0));
-            }else{
-                $("#o_pseudoTemps").val(monProfil.pseudo);
-                $("#o_vaTemps").val(monProfil.niveauRecherche[6]);
-                $("#o_indicationTemps").text(this.calculerLimiteTemps(monProfil.niveauRecherche[6]));
-            }
-        });
-        $("#o_pseudoTemps").autocomplete({
-            source : (request, response) => {
-                Joueur.rechercher(request.term).then((data) => {response(Utils.extraitRecherche(data, true, false));});
-            },
+        return $(selecteur).autocomplete({
+            source : (request, response) => {Joueur.rechercher(request.term).then((data) => {response(Utils.extraitRecherche(data, true, false));});},
             position : {my : "left top-5", at : "left bottom"},
-            minLength : 3
+            minLength : 3,
+            ...options
         });
-        $("#o_cibleJoueurTemps").autocomplete({
-            source : (request, response) => {Alliance.rechercher(request.term.split(/,\s*/g).pop()).then((data) => {response(Utils.extraitRecherche(data, true, false));});},
-            position : {my : "left top-6", at : "left bottom"},
-            minLength : 2,
-            focus : function(){return false;},
-            select : function(event, ui){
-                let terms = this.value.split(/,\s*/g);
-                terms.pop();
-                terms.push(ui.item.value);
-                terms.push("");
-                this.value = terms.join(", ");
-                return false;
-            }
-        });
-        $("#o_cibleTagTemps").autocomplete({
-            source : (request, response) => {Alliance.rechercher(request.term.split(/,\s*/g).pop()).then((data) => {response(Utils.extraitRecherche(data, false));});},
-            position : {my : "left top-6", at : "left bottom"},
-            minLength : 0,
-            focus : function(){return false;},
-            select : function(event, ui){
-                let terms = this.value.split(/,\s*/g);
-                terms.pop();
-                terms.push(ui.item.tag);
-                terms.push("");
-                this.value = terms.join(", ");
-                return false;
-            }
-        }).data("ui-autocomplete")._renderItem = (ul, item) => {
-            let style = '';
-            return $("<li>").append(`<a style="${style}">${item.value_avec_html}</a>`).appendTo(ul);
-        };
-        $("#o_dernierMvt").datetimepicker({
-            ...DATEPICKER_OPTION, dateFormat : "dd-mm-yy", timeFormat : "HH:mm", timeText : "Horaire", hourText : "Heure", minuteText : "Minute"
-        });
-        $("#o_vaTemps").on("input", (e) => {$("#o_indicationTemps").text(this.calculerLimiteTemps($(e.currentTarget).val()));});
-        $("#o_calculerTemps").click(() => {
-            let ref = new Joueur({pseudo : $("#o_pseudoTemps").val()});
-            ref.niveauRecherche[6] = $("#o_vaTemps").val();
-            // si pas de referentiel on ne peut rien calculer
-            if(!ref.pseudo){
-                $.toast({...TOAST_ERROR, text : "Le joueur 1 n'est pas renseigné."});
-                return false;
-            }
-            // preparation des joueurs
-            let joueurs = new Array(), alliances = new Array();
-            for(let i = 0, tmp = $("#o_cibleJoueurTemps").val().split(", ") ; i < tmp.length ; i++)
-                if(tmp[i])
-                    joueurs.push(new Joueur({pseudo : tmp[i]}));
-            // preparation des alliances
-            for(let i = 0, tmp = $("#o_cibleTagTemps").val().split(", ") ; i < tmp.length ; i++)
-                if(tmp[i])
-                    alliances.push(new Alliance({tag : tmp[i]}));
-
-            if(!joueurs.length && !alliances.length){
-                $.toast({...TOAST_ERROR, text : "Vous n'avez pas renseigné de joueur ni d'alliance pour lancer le calcul."});
-            }else{
-                if(!$("#o_infosTemps").length) this.afficherTemps();
-                this.calculerTemps(ref, joueurs, alliances, $("#o_dernierMvt").val());
-            }
-            return false;
-        });
-        return this;
-    }
-    /**
-    *
-    */
-    calculerLimiteTemps(va)
-    {
-        return Utils.intToTime(Math.pow(0.9, va) * 637200);
-    }
-    /**
-    *
-    */
-    calculerTemps(ref, joueurs, alliances, dernierMvt = "")
-    {
-        // promise pour recupérer les joueurs et leurs coordonnées
-        let promise = new Array();
-        // promise pour recup les coordonnées
-        if(!Object.keys(this._coordonnees).length) promise.push($.get("http://outiiil.fr/fzzz/" + Utils.serveur + "/map"));
-        // promise qui recup le profil du ref
-        if(!ref.estJoueurCourant()) promise.push(ref.getProfil());
-        // promise pour recup les joueurs et les descriptions d'alliance
-        for(let joueur of joueurs) promise.push(joueur.getProfil());
-        for(let alliance of alliances) promise.push(alliance.getDescription());
-        // Execution des requetes
-        Promise.all(promise).then((values) => {
-            let rows = new Array(), ind = 0;
-            // on extrait les coordonnées
-            if(!Object.keys(this._coordonnees).length){
-                let donnees = JSON.parse(values[ind]);
-                for(let i = 0, l = donnees.message.split("\n") ; i < l.length ; i++){
-                    let tmp = l[i].split(";");
-                    this._coordonnees[tmp[1]] = {x : parseInt(tmp[3]), y : parseInt(tmp[2])};
-                }
-                ind++;
-            }
-            // charge les donnes du ref
-            if(!ref.estJoueurCourant()){
-                ref.chargerProfil(values[ind]);
-                ind++;
-            }
-            // on calcule les temps de trajet vers les joueurs
-            for(let i = 0 ; i < joueurs.length ; i++){
-                joueurs[i].chargerProfil(values[i + ind]);
-                let tempsP = ref.getTempsParcours2(joueurs[i]);
-                rows.push($(`<tr><td>${joueurs[i].pseudo}</td><td>${numeral(joueurs[i].terrain).format()}</td><td>${Utils.intToTime(tempsP)}</td><td>${dernierMvt ? moment(dernierMvt, "DD-MM-YYYY HH:mm").add(tempsP, 's').format("D MMM à HH[h]mm[m]ss[s]") : ""}</td></tr>`)[0]);
-            }
-            // on recup les pseudos des alliances
-            for(let i = 0 ; i < alliances.length ; i++){
-                $(values[i + ind + joueurs.length]).find("#tabMembresAlliance tr:gt(0)").each((j, elt) => {
-                    let pseudo = $(elt).find("td:eq(2)").text(), terrain = numeral($(elt).find("td:eq(4)").text()).value();
-                    if(this._coordonnees.hasOwnProperty(pseudo)){
-                        let tempsP = ref.getTempsParcours(this._coordonnees[pseudo].x, this._coordonnees[pseudo].y);
-                        rows.push($(`<tr><td>${pseudo}</td><td>${numeral(terrain).format()}</td><td>${Utils.intToTime(tempsP)}</td><td>${dernierMvt ? moment(dernierMvt, "DD-MM-YYYY HH:mm").add(tempsP, 's').format("D MMM à HH[h]mm[m]ss[s]") : ""}</td></tr>`)[0]);
-                    }
-                });
-            }
-            // affichage du tableau des distances
-            $("#o_infosTemps").DataTable().clear().rows.add(rows).draw();
-        });
-        return this;
-    }
-    /**
-    *
-    */
-    afficherTemps()
-    {
-        $("#o_tabsCombat4").append(`<br/><table id='o_infosTemps'><thead style="background-color:${monProfil.parametre["couleur2"].valeur}"><tr><th>Pseudo</th><th>Terrain</th><th>Temps de trajet</th><th>Retour le</th></tr></thead></table>`);
-        $("#o_infosTemps").DataTable({
-            bInfo : false,
-            bAutoWidth : false,
-            dom : "Bfrtip",
-            buttons : ["copyHtml5", "csvHtml5", "excelHtml5"],
-            pageLength: 15,
-            responsive : true,
-            order : [[1, "desc"]],
-            language : {
-                zeroRecords : "Aucune information trouvée",
-                infoEmpty : "Aucun enregistrement",
-                infoFiltered : "(Filtré par _MAX_ enregistrements)",
-                search : "Rechercher : ",
-                paginate : {
-                    previous : "Préc.",
-                    next : "Suiv."
-                }
-            },
-            columnDefs : [
-                {type : "quantite-grade", targets : 1, visible: false},
-                {type : "moment-D MMM YYYY", targets : 3},
-                {type : "time-unformat", targets : 2},
-            ],
-            rowCallback : (row, data, index) => {
-                $(row).css("background-color", index % 2 == 0 ? "inherit" : monProfil.parametre["couleur2"].valeur);
-            },
-            drawCallback : (settings) => {
-                $(".o_content a, .o_content table, .o_content label").css("color", monProfil.parametre["couleurTexte"].valeur);
-            }
-        });
-        return this;
     }
 }
-

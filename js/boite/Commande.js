@@ -1,5 +1,6 @@
 /*
- * BoiteCommande.js
+ * boite/Commande.js
+ * Boîte de saisie et de modification d'une commande de l'utilitaire.
  * Hraesvelg
  **********************************************************************/
 
@@ -15,107 +16,122 @@ class BoiteCommande extends Boite
     constructor(commande, utilitaire, page)
     {
         super("o_boiteCommande" + commande.id, "Commander des ressources");
-        /**
-        *
-        */
         this._commande = commande;
-        /**
-        *
-        */
         this._utilitaire = utilitaire;
-        /**
-        *
-        */
         this._page = page;
     }
-	/**
+    /**
     * Affiche la boite.
     *
     * @private
     * @method afficher
     */
-	afficher()
-	{
+    afficher()
+    {
         if(super.afficher())
-            this.getForm().css().event();
-        return this;
-	}
-	/**
-	* Applique le style propre à la boite.
-    *
-	* @private
-	* @method css
-	*/
-	css()
-	{
-        super.css();
+            this.getForm().event();
         return this;
     }
-	/**
-	* Ajoute les evenements propres à la boite.
+    /**
+    * Ajoute les evenements propres à la boite.
     *
-	* @private
-	* @method event
-	*/
-	event()
-	{
+    * @private
+    * @method event
+    */
+    event()
+    {
         super.event();
-        $("input[name='o_dateCommande'], input[name='o_dateApres']").datepicker({...DATEPICKER_OPTION, minDate : new Date(), dateFormat : "dd-mm-yy"});
+        const $form = $("#o_form" + this._commande.id);
+        $form.find("input[name='o_dateCommande'], input[name='o_dateApres']").datepicker({...DATEPICKER_OPTION, minDate : new Date(), dateFormat : "dd-mm-yy"});
         // si la commande est en ajout on autocomplete les champs en fonction de l'evo
-        if(!this._utilitaire.commande.hasOwnProperty(this._commande.id))
-            $("#o_form" + this._commande.id + " select[name='o_evolution']").change((e) => {
+        if(!this.estEnregistree())
+            $form.find("select[name='o_evolution']").change((e) => {
                 let qte = Utils.calculQuantite(parseInt(e.currentTarget.value));
-                $("#o_form" + this._commande.id + " input[name='o_quantiteNou']").val(numeral(qte[0]).format());
-                $("#o_form" + this._commande.id + " input[name='o_quantiteMat']").val(numeral(qte[1]).format());
+                $form.find("input[name='o_quantiteNou']").val(numeral(qte[0]).format());
+                $form.find("input[name='o_quantiteMat']").val(numeral(qte[1]).format());
             });
-        $("#o_form" + this._commande.id + " input[name^='o_quantite']").on("input", (e) => {
+        $form.find("input[name^='o_quantite']").on("input", (e) => {
             return $(e.currentTarget).val(numeral($(e.currentTarget).val()).format());
         });
         $("#o_commander" + this._commande.id).click((e) => {
             e.preventDefault();
-            this._commande.evolution = $("#o_form" + this._commande.id + " select[name='o_evolution']").val();
-            this._commande.nourriture = numeral($("#o_form" + this._commande.id + " input[name='o_quantiteNou']").val()).value();
-            this._commande.materiaux = numeral($("#o_form" + this._commande.id + " input[name='o_quantiteMat']").val()).value();
-            this._commande.dateSouhaite = moment($("#o_form" + this._commande.id + " input[name='o_dateCommande']").val(), "DD-MM-YYYY");
-            let dateApres = $("#o_form" + this._commande.id + " input[name='o_dateApres']").val();
-            this._commande.dateApres = dateApres ? moment($("#o_form" + this._commande.id + " input[name='o_dateApres']").val(), "DD-MM-YYYY") : null;
+            this.lireFormulaire($form);
             let message = this._commande.estValide();
             if(!message){
-                // si la commande n'est pas dans l'utilitaire on est en ajout
-                if(!this._utilitaire.commande.hasOwnProperty(this._commande.id)){
-                    // si la commande n'est pas dans l'utilitaire c'est un ajout
-                    this._utilitaire.creerSujet(this._commande.toUtilitaire(), " ", monProfil.parametre["forumCommande"].valeur).then((data) => {
-                        let response = $(data).text();
-                        if(response.includes("Accès refusé."))
-                            $.toast({...TOAST_WARNING, text : response + " Vous n'avez pas les droits de créer de commandes."});
-                        else{
-                            $.toast({...TOAST_SUCCESS, text : "Commande ajoutée avec succès."});
-                            this._utilitaire.commande[this._commande.id] = this._commande;
-                            this._page.actualiserCommande();
-                        }
-                    }, (jqXHR, textStatus, errorThrown) => {
-                         $.toast({...TOAST_ERROR, text : "Une erreur réseau a été rencontrée lors de l'ajout de votre commande."});
-                    });
-                }else{
-                    // si la commande est deja dans l'utilitaire c'est qu'on la modifie sinon c'est un ajout
-                    this._utilitaire.modifierSujet(this._commande.toUtilitaire(), " ", this._commande.id).then((data) => {
-                        $.toast({...TOAST_INFO, text : "Commande mise à jour avec succès."});
-                        this._utilitaire.commande[this._commande.id] = this._commande;
-                        this._page.actualiserCommande();
-                    }, (jqXHR, textStatus, errorThrown) => {
-                         $.toast({...TOAST_ERROR, text : "Une erreur réseau a été rencontrée lors de la mise à jour des commandes."});
-                    });
-                }
+                this.enregistrer();
                 this.masquer();
             }else
                 $.toast({...TOAST_ERROR, text : message});
             return false;
         });
         return this;
-	}
+    }
     /**
+    * Vrai si la commande est déjà dans l'utilitaire (modification), faux pour un ajout.
     *
+    * @method estEnregistree
     */
+    estEnregistree()
+    {
+        return this._utilitaire.commande.hasOwnProperty(this._commande.id);
+    }
+    /**
+    * Recopie le formulaire dans la commande.
+    *
+    * @private
+    * @method lireFormulaire
+    * @param {jQuery} $form
+    */
+    lireFormulaire($form)
+    {
+        const champ = (nom) => $form.find(`[name='${nom}']`).val();
+        this._commande.evolution = champ("o_evolution");
+        this._commande.nourriture = numeral(champ("o_quantiteNou")).value();
+        this._commande.materiaux = numeral(champ("o_quantiteMat")).value();
+        this._commande.dateSouhaite = moment(champ("o_dateCommande"), "DD-MM-YYYY");
+        let dateApres = champ("o_dateApres");
+        this._commande.dateApres = dateApres ? moment(dateApres, "DD-MM-YYYY") : null;
+        return this;
+    }
+    /**
+    * Ajoute la commande à l'utilitaire (nouveau sujet) ou met à jour son sujet.
+    *
+    * @method enregistrer
+    */
+    enregistrer()
+    {
+        return this.estEnregistree() ? this._modifier() : this._ajouter();
+    }
+    async _ajouter()
+    {
+        let data;
+        try{
+            data = await this._utilitaire.creerSujet(this._commande.toUtilitaire(), " ", monProfil.parametre["forumCommande"].valeur);
+        }catch(e){
+            $.toast({...TOAST_ERROR, text : "Une erreur réseau a été rencontrée lors de l'ajout de votre commande."});
+            return;
+        }
+        let response = $(data).text();
+        if(response.includes("Accès refusé."))
+            $.toast({...TOAST_WARNING, text : response + " Vous n'avez pas les droits de créer de commandes."});
+        else{
+            $.toast({...TOAST_SUCCESS, text : "Commande ajoutée avec succès."});
+            this._utilitaire.commande[this._commande.id] = this._commande;
+            this._page.actualiserCommande();
+        }
+    }
+    async _modifier()
+    {
+        try{
+            await this._utilitaire.modifierSujet(this._commande.toUtilitaire(), " ", this._commande.id);
+        }catch(e){
+            $.toast({...TOAST_ERROR, text : "Une erreur réseau a été rencontrée lors de la mise à jour des commandes."});
+            return;
+        }
+        $.toast({...TOAST_INFO, text : "Commande mise à jour avec succès."});
+        this._utilitaire.commande[this._commande.id] = this._commande;
+        this._page.actualiserCommande();
+    }
     getForm()
     {
         let select = "", qte = Utils.calculQuantite(0);

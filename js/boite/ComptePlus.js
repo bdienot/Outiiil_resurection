@@ -1,291 +1,96 @@
+/*
+ * boite/ComptePlus.js
+ * Boîte Compte+ : suivi des évolutions en cours (ponte, constructions, recherches, attaques, convois, chasses).
+ * Hraesvelg
+ **********************************************************************/
 /**
 * Creer la boite compte plus.
 *
 * @class BoiteComptePlus
 * @constructor
-* @extends Boite
 */
 class BoiteComptePlus
 {
     constructor()
     {
-        // attribut de la classe
-        this._ponte = [];
-        this._startPonte = 0;
-        this._construction = "";
-        this._expConstruction = 0;
-        this._startConstruction = 0;
-        this._recherche = "";
-        this._expRecherche = 0;
-        this._startRecherche = 0;
-        this._attaque = [];
-        this._startAttaque = 0;
-        this._convoi = [];
-        this._startConvoi = 0;
-        this._chasse = [];
-        this._startChasse = 0;
+        // attributs de la classe (accesseurs ponte, startPonte… définis en fin de fichier)
+        for(const cle of BoiteComptePlus.CLES_SAUVEGARDE)
+            this["_" + cle] = BoiteComptePlus.LISTES.includes(cle) ? [] : (cle === "construction" || cle === "recherche" ? "" : 0);
         // on charge les données depuis le storage
         this.getData();
     }
     /**
-    *
+    * Vrai si la liste lue sur la page diffère de celle mémorisée : autre nombre d'éléments, autre premier
+    * élément (selon cle) ou autre échéance (plus d'une seconde d'écart). Évite de réécrire le stockage à chaque visite.
     */
-    get ponte()
+    static aChange(memorisee, lue, cle = null)
     {
-        return this._ponte;
+        if(!Array.isArray(memorisee) || memorisee.length != lue.length) return true;
+        if(!lue.length) return false;
+        if(cle && memorisee[0][cle] != lue[0][cle]) return true;
+        return !memorisee[0]["exp"] || Math.abs(moment(lue[0]["exp"]).diff(moment(memorisee[0]["exp"]), "s")) > 1;
     }
     /**
+    * Enregistre une liste lue sur une page du jeu (pontes, attaques, convois ou chasses) si elle diffère
+    * de celle mémorisée (aChange) : nouvelle liste, début du suivi (maintenant, ou 0 si la liste est vide),
+    * sauvegarde puis mise à jour de sa ligne dans la boîte.
     *
+    * @method enregistrer
+    * @param {String} type "ponte", "attaque", "convoi" ou "chasse" (BoiteComptePlus.LISTES)
+    * @param {Array} liste éléments lus sur la page, chacun avec son échéance exp
+    * @param {String} cle propriété comparée sur le premier élément (aChange), ou null
     */
-    set ponte(newPonte)
+    enregistrer(type, liste, cle = null)
     {
-        this._ponte = newPonte;
+        if(!BoiteComptePlus.aChange(this["_" + type], liste, cle)) return this;
+        const suffixe = type.charAt(0).toUpperCase() + type.slice(1);
+        this["_" + type] = liste;
+        this["_start" + suffixe] = liste.length ? moment() : 0;
+        return this.sauvegarder()["maj" + suffixe]();
     }
     /**
+    * Récupére les données mémorisées (une valeur vide garde la valeur par défaut).
     *
+    * @method getData
     */
-    get startPonte()
+    getData()
     {
-        return this._startPonte;
-    }
-    /**
-    *
-    */
-    set startPonte(newStart)
-    {
-        this._startPonte = newStart;
-    }
-    /**
-    *
-    */
-    get construction()
-    {
-        return this._construction;
-    }
-    /**
-    *
-    */
-    set construction(newConstruction)
-    {
-        this._construction = newConstruction;
-    }
-    /**
-    *
-    */
-    get expConstruction()
-    {
-        return this._expConstruction;
-    }
-    /**
-    *
-    */
-    set expConstruction(newExp)
-    {
-        this._expConstruction = newExp;
-    }
-    /**
-    *
-    */
-    get startConstruction()
-    {
-        return this._startConstruction;
-    }
-    /**
-    *
-    */
-    set startConstruction(newStart)
-    {
-        this._startConstruction = newStart;
-    }
-    /**
-    *
-    */
-    get recherche()
-    {
-        return this._recherche;
-    }
-    /**
-    *
-    */
-    set recherche(newRecherche)
-    {
-        this._recherche = newRecherche;
-    }
-    /**
-    *
-    */
-    get expRecherche()
-    {
-        return this._expRecherche;
-    }
-    /**
-    *
-    */
-    set expRecherche(newExp)
-    {
-        this._expRecherche = newExp;
-    }
-    /**
-    *
-    */
-    get startRecherche()
-    {
-        return this._startRecherche;
-    }
-    /**
-    *
-    */
-    set startRecherche(newStart)
-    {
-        this._startRecherche = newStart;
-    }
-    /**
-    *
-    */
-    get convoi()
-    {
-        return this._convoi;
-    }
-    /**
-    *
-    */
-    set convoi(newConvoi)
-    {
-        this._convoi = newConvoi;
-    }
-    /**
-    *
-    */
-    get startConvoi()
-    {
-        return this._startConvoi;
-    }
-    /**
-    *
-    */
-    set startConvoi(newStart)
-    {
-        this._startConvoi = newStart;
-    }
-    /**
-    *
-    */
-    get attaque()
-    {
-        return this._attaque;
-    }
-    /**
-    *
-    */
-    set attaque(newAttaque)
-    {
-        this._attaque = newAttaque;
-    }
-    /**
-    *
-    */
-    get startAttaque()
-    {
-        return this._startAttaque;
-    }
-    /**
-    *
-    */
-    set startAttaque(newStart)
-    {
-        this._startAttaque = newStart;
-    }
-    /**
-    *
-    */
-    get chasse()
-    {
-        return this._chasse;
-    }
-    /**
-    *
-    */
-    set chasse(newChasse)
-    {
-        this._chasse = newChasse;
-    }
-    /**
-    *
-    */
-    get startChasse()
-    {
-        return this._startChasse;
-    }
-    /**
-    *
-    */
-    set startChasse(newStart)
-    {
-        this._startChasse = newStart;
-    }
-    /**
-	* Récupére les données sur les joueurs sous surveillance.
-    *
-	* @method getRadar
-	*/
-	getData()
-	{
-        let data = JSON.parse(localStorage.getItem("outiiil_evolution")) || {};
-        if(data.ponte) this._ponte = data.ponte;
-        if(data.startPonte) this._startPonte = data.startPonte;
-        if(data.construction) this._construction = data.construction;
-        if(data.expConstruction) this._expConstruction = data.expConstruction;
-        if(data.startConstruction) this._startConstruction = data.startConstruction;
-        if(data.recherche) this._recherche = data.recherche;
-        if(data.expRecherche) this._expRecherche = data.expRecherche;
-        if(data.startRecherche) this._startRecherche = data.startRecherche;
-        if(data.attaque) this._attaque = data.attaque;
-        if(data.startAttaque) this._startAttaque = data.startAttaque;
-        if(data.convoi) this._convoi = data.convoi;
-        if(data.startConvoi) this._startConvoi = data.startConvoi;
-        if(data.chasse) this._chasse = data.chasse;
-        if(data.startChasse) this._startChasse = data.startChasse;
+        let data = Utils.lireStockage(STOCKAGE.EVOLUTION, {});
+        for(const cle of BoiteComptePlus.CLES_SAUVEGARDE)
+            if(data[cle]) this["_" + cle] = data[cle];
         return this;
-	}
+    }
     /**
-    *
+    * Données à sauvegarder : les valeurs non vides, dans l'ordre de CLES_SAUVEGARDE.
     */
     toJSON()
     {
         let data = {};
-        if(this._ponte.length) data.ponte = this._ponte;
-        if(this._startPonte) data.startPonte = this._startPonte;
-        if(this._construction) data.construction = this._construction;
-        if(this._expConstruction) data.expConstruction = this._expConstruction;
-        if(this._startConstruction) data.startConstruction = this._startConstruction;
-        if(this._recherche) data.recherche = this._recherche;
-        if(this._expRecherche) data.expRecherche = this._expRecherche;
-        if(this._startRecherche) data.startRecherche = this._startRecherche;
-        if(this._attaque.length) data.attaque = this._attaque;
-        if(this._startAttaque) data.startAttaque = this._startAttaque;
-        if(this._convoi.length) data.convoi = this._convoi;
-        if(this._startConvoi) data.startConvoi = this._startConvoi;
-        if(this._chasse.length) data.chasse = this._chasse;
-        if(this._startChasse) data.startChasse = this._startChasse;
+        for(const cle of BoiteComptePlus.CLES_SAUVEGARDE){
+            const valeur = this["_" + cle];
+            if(Array.isArray(valeur) ? valeur.length : valeur) data[cle] = valeur;
+        }
         return data;
     }
     /**
-    *
+    * Sauvegarde les évolutions suivies, sans écrire si le stockage les contient déjà telles quelles.
     */
     sauvegarder()
     {
         // Préserver les données existantes ajoutées par fourmiliere.js
-        let dataExistantes = JSON.parse(localStorage.getItem("outiiil_evolution")) || {};
-        let nouvellesDonnees = JSON.parse(JSON.stringify(this));
-        
-        // Fusionner les données (nouvelles données de ComptePlus + données existantes)
-        let dataFinale = {...dataExistantes, ...nouvellesDonnees};
-        
-        localStorage.setItem("outiiil_evolution", JSON.stringify(dataFinale));
+        const brut = localStorage.getItem(STOCKAGE.EVOLUTION);
+        let dataExistantes = {};
+        try{ dataExistantes = JSON.parse(brut) || {}; }catch(e){}
+        // les clés gérées par cette boîte sont réécrites intégralement : une évolution terminée (valeur vide,
+        // omise par toJSON) ne doit pas être restaurée depuis l'ancienne sauvegarde, sinon elle est recomptée à chaque page
+        for(const cle of BoiteComptePlus.CLES_SAUVEGARDE) delete dataExistantes[cle];
+        // Fusionner les données (données existantes + nouvelles données de ComptePlus)
+        const dataFinale = JSON.stringify({...dataExistantes, ...JSON.parse(JSON.stringify(this))});
+        if(dataFinale !== brut) localStorage.setItem(STOCKAGE.EVOLUTION, dataFinale);
         return this;
     }
     /**
-    *
+    * Retire les évolutions terminées (et met à jour les niveaux du profil), puis sauvegarde si besoin.
     */
     verifierDonnees()
     {
@@ -293,7 +98,7 @@ class BoiteComptePlus
         if(this._construction && moment(this._expConstruction).diff(moment()) < 0){
             // on met à jour le niveau de la construction
             let index = CONSTRUCTION.findIndex((elt) => {return this._construction.toLowerCase().includes(elt.toLowerCase());});
-            monProfil.niveauConstruction[index]++;
+            if(index >= 0) monProfil.niveauConstruction[index]++;
             monProfil.sauvegarder();
             // si la construction est une evolution de ponte, on met a jour les pontes
             if(this._construction.includes("Couveuse") || this._construction.includes("Solarium"))
@@ -306,7 +111,7 @@ class BoiteComptePlus
         if(this._recherche && moment(this._expRecherche).diff(moment()) < 0){
             // on met à jour le niveau de la recherche
             let index = RECHERCHE.findIndex((elt) => {return this._recherche.toLowerCase().includes(elt.toLowerCase());});
-            monProfil.niveauRecherche[index]++;
+            if(index >= 0) monProfil.niveauRecherche[index]++;
             monProfil.sauvegarder();
             // si la recherche est une evolution de ponte, on met a jour les pontes
             if(this._recherche.includes("Technique de ponte"))
@@ -315,66 +120,41 @@ class BoiteComptePlus
             this._startRecherche = 0;
             this._recherche = "";
         }
-        // si la ou les pontes sont finis
-        for(let i = this._ponte.length ; i-- ; )
-            if(moment(this._ponte[i].exp).diff(moment()) < 0)
-                this._ponte.splice(i, 1);
-        if(!this._ponte.length) this._startPonte = 0;
-        // si la ou les convois sont finis
-        for(let i = this._convoi.length ; i-- ; )
-            if(moment(this._convoi[i].exp).diff(moment()) < 0)
-                this._convoi.splice(i, 1);
-        if(!this._convoi.length) this._startConvoi = 0;
-        // si la ou les attaques sont finis
-        for(let i = this._attaque.length ; i-- ; )
-            if(moment(this._attaque[i].exp).diff(moment()) < 0)
-                this._attaque.splice(i, 1);
-        if(!this._attaque.length) this._startAttaque = 0;
-        // si la ou les chasses sont finis
-        for(let i = this._chasse.length ; i-- ; )
-            if(moment(this._chasse[i].exp).diff(moment()) < 0)
-                this._chasse.splice(i, 1);
-        if(!this._chasse.length) this._startChasse = 0;
-        return this.sauvegarder();;
+        // pontes, attaques, convois et chasses finis
+        for(const cle of BoiteComptePlus.LISTES){
+            const liste = this["_" + cle];
+            for(let i = liste.length ; i-- ; )
+                if(moment(liste[i].exp).diff(moment()) < 0)
+                    liste.splice(i, 1);
+            if(!liste.length) this["_start" + cle.charAt(0).toUpperCase() + cle.slice(1)] = 0;
+        }
+        return this.sauvegarder();
     }
-    /**
-    *
-    */
     recalculeTempsPonte()
     {
         this._ponte.forEach((ponte) => {ponte.exp = moment().add(Math.round((moment(ponte.exp).diff(moment()) / 1000) * 0.9), 's');});
     }
-    	/**
-	* Affiche la boite.
+    /**
+    * Affiche la boite.
     *
-	* @private
-	* @method afficher
-	*/
-	afficher()
-	{
-        let visible = localStorage.getItem("outiiil_boiteActive");
+    * @private
+    * @method afficher
+    */
+    afficher()
+    {
+        let visible = localStorage.getItem(STOCKAGE.BOITE_ACTIVE);
         if(!Utils.comptePlus){
-            // Ajout du contenue
-            $("#boiteComptePlus").replaceWith("<div id='boiteComptePlus' class='boite_compte_plus'><div class='titre_colonne_cliquable'><span class='titre_compte_plus'>Outiiil " + VERSION.substring(0, 2) + "<span class='reduce'>" + VERSION.substring(2) + "</span></span></div><div class='contenu_boite_compte_plus'><table " + (visible == null || visible == "C" ? "" : "style='display:none'") + ">"
-                // Ligne ponte
-                + "<tr class='lien' title='Aller sur Reine'><td><a href='Reine.php'><div style='position:relative;height:27px;padding-left:5px;'><div class='mini_icone_ponte' style='display:block'/><div id='o_resteUnite' class='o_labelBoite'></div><div id='o_tempsUnite' class='o_labelTempsBoite'></div><div id='o_progressUnite'/></div></a></td></tr>"
-                // Ligne construction
-                + "<tr class='lien' title='Aller sur Construction'><td><a href='construction.php'><div style='position:relative;height:27px;padding-left:5px;'><div class='mini_icone_construction' style='display:block'/><div id='o_resteConstruction' class='o_labelBoite'>Aucune construction</div><div id='o_tempsConstruction' class='o_labelTempsBoite'></div><div id='o_progressConstruction'/></div></a></td></tr>"
-                // Ligne recherche
-                + "<tr class='lien' title='Aller sur Laboratoire'><td><a href='laboratoire.php'><div style='position:relative;height:27px;padding-left:5px;'><div class='mini_icone_recherche' style='display:block'/><div id='o_resteRecherche' class='o_labelBoite'>Aucune recherche</div><div id='o_tempsRecherche' class='o_labelTempsBoite'></div><div id='o_progressRecherche'/></div></a></td></tr>"
-                // Ligne Chasse
-                + "<tr class='lien' title='Aller sur Ressource'><td><a href='Ressources.php'><div style='position:relative;height:27px;padding-left:5px;'><div class='mini_icone_chasse' style='display:block'/><div id='o_resteChasse' class='o_labelBoite'></div><div id='o_tempsChasse' class='o_labelTempsBoite'></div><div id='o_progressChasse'/></div></a></td></tr>"
-                // Ligne attaque
-                + "<tr class='lien' title='Aller sur Armée'><td><a href='Armee.php'><div style='position:relative;height:27px;padding-left:5px;'><div class='mini_icone_attaque' style='display:block'/><div id='o_resteAttaque' class='o_labelBoite'></div><div id='o_tempsAttaque' class='o_labelTempsBoite'></div><div id='o_progressAttaque'/></div></a></td></tr>"
-                // Ligne Convoi
-                + "<tr class='lien' title='Aller sur Convoi'><td><a href='commerce.php'><div style='position:relative;height:27px;padding-left:5px;'><div class='mini_icone_convoi' style='display:block'/><div id='o_resteConvoi' class='o_labelBoite'></div><div id='o_tempsConvoi' class='o_labelTempsBoite'></div><div id='o_progressConvoi'/></div></a></td></tr>"
-                 // Formulaire de recherche
-                + "</table><form method='post' action='classementAlliance.php' style='text-align:center;margin-top:5px;'><input type='text' name='requete' id='recherche' placeholder='Joueur ou Alliance'/></form>"
-                 // Section membres d'alliance
-                + "<div id='sectionMembresAlliance' style='margin-top:10px;'></div></div></div>");
+            // une ligne par évolution suivie : lien vers sa page, icône, libellé, temps restant et barre de progression
+            const ligne = ([titre, page, icone, suffixe, libelle]) => `<tr class='lien' title='${titre}'><td><a href='${page}'><div class='o_ligneBoite'><div class='${icone}'></div><div id='o_reste${suffixe}' class='o_labelBoite'>${libelle}</div><div id='o_temps${suffixe}' class='o_labelTempsBoite'></div><div id='o_progress${suffixe}'></div></div></a></td></tr>`;
+            $("#boiteComptePlus").replaceWith("<div id='boiteComptePlus' class='boite_compte_plus'><div class='titre_colonne_cliquable'><span class='titre_compte_plus'>Outiiil " + VERSION.substring(0, 2) + "<span class='reduce'>" + VERSION.substring(2) + "</span></span></div><div class='contenu_boite_compte_plus'><table " + (visible == null || visible === "C" ? "" : "style='display:none'") + ">"
+                + BoiteComptePlus.LIGNES.map(ligne).join("")
+                // Formulaire de recherche
+                + "</table><form method='post' action='classementAlliance.php' id='o_rechercheBoite'><input type='text' name='requete' id='o_rechercheAlliance' placeholder='Joueur ou Alliance'/></form>"
+                // Section membres d'alliance
+                + "<div id='o_membresAlliance'></div></div></div>");
             // Remplissage des champs
             this.verifierDonnees().majPonte().majConstruction().majRecherche().majAttaque().majConvoi().majChasse().afficherMembresAlliance();
-            
+
             // Exposer l'instance pour les mises à jour
             window.boiteComptePlus = this;
             // Formatage du title
@@ -385,7 +165,7 @@ class BoiteComptePlus
                 hide : {effect: "fade", duration: 10}
             });
             // autocomplete sur le chams de recherche
-            $("#recherche").autocomplete({
+            $("#o_rechercheAlliance").autocomplete({
                 source : (request, response) => {
                     // requete pour autocomplete
                     Joueur.rechercher(request.term).then((data) => {response(Utils.extraitRecherche(data));});
@@ -393,171 +173,124 @@ class BoiteComptePlus
                 position : {my : "left top-5", at : "left bottom"},
                 delay : 0,
                 minLength : 3,
-                select : (event, ui) => {window.location.replace(ui.item.url);}
+                select : (event, ui) => {Utils.naviguer(ui.item.url);}
             }).data("ui-autocomplete");
         }else
-            visible == null || visible == "C" ? "" : $("#boiteComptePlus .contenu_boite_compte_plus table:eq(0)").css('display', 'none');
+            visible == null || visible === "C" ? "" : $("#boiteComptePlus .contenu_boite_compte_plus table:eq(0)").css('display', 'none');
         // effet highlight si du terrain est decouvert
-        let tooltipConso = $("<div/>").append($("#tableau_boite_info").next().text().split("content:")[1].split("})")[0].replace(/"/g, '').replace(/\/$/, ''));
+        const scriptConso = $("#tableau_boite_info").next().text();
+        if(!scriptConso.includes("content:")) return;
+        let tooltipConso = $("<div></div>").append(scriptConso.split("content:")[1].split("})")[0].replace(/"/g, '').replace(/\/$/, ''));
         if(Utils.terrain * 48 != numeral(tooltipConso.find("td:eq(7)").text()).value() + numeral(tooltipConso.find("td:eq(8)").text()).value() && Utils.ouvrieres > Utils.terrain)
             $("#boite_info_tdc .jauge").addClass("highlight_error");
     }
-	/**
-	* Met à jour les pontes si elles ne correspondent pas.
-    *
-	* @private
-	* @method majPonte
-	*/
-	majPonte()
-	{
-        if(this._ponte.length){
-            $("#o_resteUnite").text(this._ponte[0].unite).css({"max-width":"110px","text-overflow":"ellipsis","overflow":"hidden","white-space":"nowrap"});
-            $("#o_progressUnite").progressbar({value : (moment().valueOf() - moment(this._startPonte).valueOf()) * 100 / (moment(this._ponte[0].exp).valueOf() - moment(this._startPonte).valueOf())});
-            // Ajout du title
-            let table = "<table>", tmpExp = moment(this._ponte[0].exp), nombreU, tempsU;
-            for(let i = 0 ; i < this._ponte.length ; i++){
-                nombreU = this._ponte[i]["nombre"];
-                tempsU = nombreU > 1 ? TEMPS_UNITE[NOM_UNITES.indexOf(this._ponte[i].unite)] : TEMPS_UNITE[NOM_UNITE.indexOf(this._ponte[i].unite)];
-                if(i == 0) nombreU = Math.ceil((moment(this._ponte[i].exp).diff(moment()) / 1000) / (tempsU * Math.pow(0.9, monProfil.getTDP())));
-                table += `<tr><td class='gras right'>${(nombreU < 1000 ? nombreU : numeral(nombreU).format("0[.]00a"))}</td><td>${this._ponte[i].unite}</td><td>${moment(this._ponte[i].exp).add(1, "minute").startOf("minute").format("D MMM YYYY à HH[h]mm")}</td></tr>`;
-            }
-            table += "</table>";
-            $("#boiteComptePlus table tr:eq(0)").attr("title", table);
-            // Si il reste moins d'une heure (on voit les secondes) on met dynamise
-            let tempsR = moment(this._ponte[0].exp).diff(moment()) / 1000;
-            $("#o_tempsUnite").text(Utils.shortcutTime(tempsR));
-            if(tempsR <= 3600) Utils.decreaseTime(tempsR, "o_tempsUnite");
-            if(tempsR <= 600) $("#o_progressUnite").addClass("highlight_success");
-        }else{
-            $("#o_resteUnite").html("<span class='red_light'>Aucune ponte</span>");
-            $("#o_tempsUnite").text("");
-            $("#o_progressUnite").progressbar({value :0});
-        }
-        return this;
-	}
     /**
-	* Met à jour la construction en cours si elle change.
+    * Met à jour une ligne de la boite : libellé, barre de progression, temps restant (décompté à moins d'une heure,
+    * mis en valeur à moins de 10 minutes) et infobulle ; sinon le libellé « vide » si la ligne en a un.
     *
-	* @private
-	* @method majConstruction
-	*/
-	majConstruction()
-	{
-        if(this._construction){
-            $("#o_resteConstruction").text(this._construction).css({"max-width":"110px","text-overflow":"ellipsis","overflow":"hidden","white-space":"nowrap"});
-            $("#o_progressConstruction").progressbar({value : (moment().valueOf() - moment(this._startConstruction).valueOf()) * 100 / (moment(this._expConstruction).valueOf() - moment(this._startConstruction).valueOf())});
-            let tempsR = moment(this._expConstruction).diff(moment()) / 1000;
-            $("#o_resteConstruction").after(`<div id='o_tempsConstruction' class='o_labelTempsBoite'>${Utils.shortcutTime(tempsR)}</div>`);
-            if(tempsR <= 3600) Utils.decreaseTime(tempsR, "o_tempsConstruction");
-            if(tempsR <= 600) $("#o_progressConstruction").addClass("highlight_success");
-        }
-        return this;
-	}
-    /**
-	* Met à jour la recherche en cours si elle change.
-    *
-	* @private
-	* @method majRecherche
-	*/
-	majRecherche()
-	{
-        if(this._recherche){
-            $("#o_resteRecherche").text(this._recherche).css({"max-width":"110px","text-overflow":"ellipsis","overflow":"hidden","white-space":"nowrap"});
-            $("#o_progressRecherche").progressbar({value : (moment().valueOf() - moment(this._startRecherche).valueOf()) * 100 / (moment(this._expRecherche).valueOf() - moment(this._startRecherche).valueOf())});
-            let tempsR = moment(this._expRecherche).diff(moment()) / 1000;
-            $("#o_resteRecherche").after(`<div id='o_tempsRecherche' class='o_labelTempsBoite'>${Utils.shortcutTime(tempsR)}</div>`);
-            if(tempsR <= 3600) Utils.decreaseTime(tempsR, "o_tempsRecherche");
-            if(tempsR <= 600) $("#o_progressRecherche").addClass("highlight_success");
-        }
-        return this;
-	}
-    /**
-	* Met à jour les attaques si elles ne correspondent pas.
-    *
-	* @private
-	* @method majAttaque
-	*/
-	majAttaque()
-	{
-        if(this._attaque.length){
-            $("#o_resteAttaque").text(this._attaque[0].cible).css({"max-width":"110px","text-overflow":"ellipsis","overflow":"hidden","white-space":"nowrap"});
-            $("#o_progressAttaque").progressbar({value : (moment().valueOf() - moment(this._startAttaque).valueOf()) * 100 / (moment(this._attaque[0].exp).valueOf() - moment(this._startAttaque).valueOf())});
-            // Ajout du title
-            let table = "<table>";
-            for(let i = 0, l = this._attaque.length ; i < l ; i++)
-                table += `<tr><td class='gras'>${this._attaque[i].cible}</td><td>&nbsp;</td><td>Retour le ${moment(this._attaque[i].exp).add(1, "minute").startOf("minute").format("D MMM YYYY à HH[h]mm")}</td></tr>`;
-            table += "</table>";
-            $("#boiteComptePlus table tr:eq(4)").attr("title", table);
-            let tempsR = moment(this._attaque[0].exp).diff(moment()) / 1000;
-            $("#o_tempsAttaque").text(Utils.shortcutTime(tempsR));
-            if(tempsR <= 3600) Utils.decreaseTime(tempsR, "o_tempsAttaque");
-            if(tempsR <= 600) $("#o_progressAttaque").addClass("highlight_success");
-        }else{
-            $("#o_resteAttaque").text("Aucune attaque");
-            $("#o_tempsAttaque").text("");
-            $("#o_progressAttaque").progressbar({value : 0});
+    * @private
+    * @method majLigne
+    * @param {String} suffixe suffixe des id de la ligne (o_resteUnite, o_tempsUnite, o_progressUnite…)
+    * @param {Object} ligne {actif, libelle, debut, fin, rang (de la ligne dans le tableau), titre (infobulle), vide (html)}
+    */
+    majLigne(suffixe, {actif, libelle, debut, fin, rang = -1, titre = "", vide = null})
+    {
+        if(actif){
+            $("#o_reste" + suffixe).text(libelle).addClass("o_ellipse");
+            $("#o_progress" + suffixe).progressbar({value : (moment().valueOf() - moment(debut).valueOf()) * 100 / (moment(fin).valueOf() - moment(debut).valueOf())});
+            if(titre) $("#boiteComptePlus table tr:eq(" + rang + ")").attr("title", titre);
+            let tempsR = moment(fin).diff(moment()) / 1000;
+            $("#o_temps" + suffixe).text(Utils.shortcutTime(tempsR));
+            if(tempsR <= 3600) Utils.decreaseTime(tempsR, "o_temps" + suffixe);
+            if(tempsR <= 600) $("#o_progress" + suffixe).addClass("highlight_success");
+        }else if(vide !== null){
+            $("#o_reste" + suffixe).html(vide);
+            $("#o_temps" + suffixe).text("");
+            $("#o_progress" + suffixe).progressbar({value : 0});
         }
         return this;
     }
     /**
-	* Met à jour les convois si ils ne correspondent pas.
-    *
-	* @private
-	* @method majConvoi
-	*/
-	majConvoi()
-	{
-        if(this._convoi.length){
-            $("#o_resteConvoi").text(this._convoi[0].cible).css({"max-width":"110px","text-overflow":"ellipsis","overflow":"hidden","white-space":"nowrap"});
-            $("#o_progressConvoi").progressbar({value : (moment().valueOf() - moment(this._startConvoi).valueOf()) * 100 / (moment(this._convoi[0].exp).valueOf() - moment(this._startConvoi).valueOf())});
-            // Ajout du title
-            let table = "<table id='o_titleConvoi'>";
-            for(let i = 0, l = this._convoi.length ; i < l ; i++)
-                table += `<tr><td>${this._convoi[i].sens ? "<img src='" + IMG_DOWN + "' alt='reception'/>" : "<img src='" + IMG_UP + "' alt='livraison'/>"}</td><td class='gras'>${this._convoi[i].cible}</td><td>&nbsp;</td><td class="right">${numeral(this._convoi[i].nou).format("0[.]00a")} <img alt="nourritures" src="images/icone/icone_pomme.png" height="17"></td><td class="right">${numeral(this._convoi[i].mat).format("0[.]00a")} <img alt="materiaux" src="images/icone/icone_bois.png" height="17"></td><td>Retour le ${moment(this._convoi[i].exp).add(1, "minute").startOf("minute").format("D MMM YYYY à HH[h]mm")}</td></tr>`;
-            table += "</table>";
-            $("#boiteComptePlus table tr:eq(5)").attr("title", table);
-            let tempsR = moment(this._convoi[0].exp).diff(moment()) / 1000;
-            $("#o_tempsConvoi").text(Utils.shortcutTime(tempsR));
-            if(tempsR <= 3600) Utils.decreaseTime(tempsR, "o_tempsConvoi");
-            if(tempsR <= 600) $("#o_progressConvoi").addClass("highlight_success");
-        }else{
-            $("#o_resteConvoi").text("Aucune convoi");
-            $("#o_tempsConvoi").text("");
-            $("#o_progressConvoi").progressbar({value : 0});
-        }
-        return this;
-	}
+    * Date de retour arrondie à la minute suivante, pour les infobulles.
+    */
+    static retour(exp)
+    {
+        return moment(exp).add(1, "minute").startOf("minute").format("D MMM YYYY à HH[h]mm");
+    }
     /**
-	* Met à jour les chasses si elles ne correspondent pas.
+    * Met à jour les pontes si elles ne correspondent pas.
     *
-	* @private
-	* @method majChasse
-	*/
-	majChasse()
-	{
-        if(this._chasse.length){
-            // creation du title
-            let table = "<table>", total = 0;
-            for(let i = 0, l = this._chasse.length ; i < l ; i++){
-                total += this._chasse[i].quantite;
-                table += `<tr><td><span class="gras">${numeral(this._chasse[i].quantite).format()}</span> cm²</td><td>Retour le ${moment(this._chasse[i].exp).add(1, "minute").startOf("minute").format("D MMM YYYY à HH[h]mm")}</td></tr>`;
-            }
-            table += "</table>";
-            $("#o_resteChasse").text(numeral(total).format() + " cm²").css({"max-width":"110px","text-overflow":"ellipsis","overflow":"hidden","white-space":"nowrap"});
-            $("#o_progressChasse").progressbar({value : (moment().valueOf() - moment(this._startChasse).valueOf()) * 100 / (moment(this._chasse[0].exp).valueOf() - moment(this._startChasse).valueOf())});
-            // Ajout du title
-            $("#boiteComptePlus table tr:eq(3)").attr("title", table);
-            let tempsR = moment(this._chasse[0].exp).diff(moment()) / 1000;
-            $("#o_tempsChasse").text(Utils.shortcutTime(tempsR));
-            if(tempsR <= 3600) Utils.decreaseTime(tempsR, "o_tempsChasse");
-            if(tempsR <= 600) $("#o_progressChasse").addClass("highlight_success");
-        }else{
-            $("#o_resteChasse").text("Aucune chasse");
-            $("#o_tempsChasse").text("");
-            $("#o_progressChasse").progressbar({value :0});
-        }
-        return this;
-	}
+    * @private
+    * @method majPonte
+    */
+    majPonte()
+    {
+        let table = "<table>";
+        this._ponte.forEach((ponte, i) => {
+            let nombreU = ponte["nombre"], tempsU = nombreU > 1 ? TEMPS_UNITE[NOM_UNITES.indexOf(ponte.unite)] : TEMPS_UNITE[NOM_UNITE.indexOf(ponte.unite)];
+            if(i == 0) nombreU = Math.ceil((moment(ponte.exp).diff(moment()) / 1000) / (tempsU * Math.pow(0.9, monProfil.getTDP())));
+            table += `<tr><td class='gras right'>${(nombreU < 1000 ? nombreU : numeral(nombreU).format("0[.]00a"))}</td><td>${ponte.unite}</td><td>${BoiteComptePlus.retour(ponte.exp)}</td></tr>`;
+        });
+        return this.majLigne("Unite", {actif : this._ponte.length > 0, libelle : this._ponte.length ? this._ponte[0].unite : "", debut : this._startPonte, fin : this._ponte.length ? this._ponte[0].exp : 0,
+            rang : 0, titre : table + "</table>", vide : "<span class='red_light'>Aucune ponte</span>"});
+    }
+    /**
+    * Met à jour la construction en cours si elle change.
+    *
+    * @private
+    * @method majConstruction
+    */
+    majConstruction()
+    {
+        return this.majLigne("Construction", {actif : !!this._construction, libelle : this._construction, debut : this._startConstruction, fin : this._expConstruction});
+    }
+    /**
+    * Met à jour la recherche en cours si elle change.
+    *
+    * @private
+    * @method majRecherche
+    */
+    majRecherche()
+    {
+        return this.majLigne("Recherche", {actif : !!this._recherche, libelle : this._recherche, debut : this._startRecherche, fin : this._expRecherche});
+    }
+    /**
+    * Met à jour les attaques si elles ne correspondent pas.
+    *
+    * @private
+    * @method majAttaque
+    */
+    majAttaque()
+    {
+        const titre = "<table>" + this._attaque.map((a) => `<tr><td class='gras'>${a.cible}</td><td>&nbsp;</td><td>Retour le ${BoiteComptePlus.retour(a.exp)}</td></tr>`).join("") + "</table>";
+        return this.majLigne("Attaque", {actif : this._attaque.length > 0, libelle : this._attaque.length ? this._attaque[0].cible : "", debut : this._startAttaque, fin : this._attaque.length ? this._attaque[0].exp : 0,
+            rang : 4, titre, vide : "Aucune attaque"});
+    }
+    /**
+    * Met à jour les convois si ils ne correspondent pas.
+    *
+    * @private
+    * @method majConvoi
+    */
+    majConvoi()
+    {
+        const titre = "<table id='o_titleConvoi'>" + this._convoi.map((c) => `<tr><td>${c.sens ? "<img src='" + IMG_DOWN + "' alt='reception'/>" : "<img src='" + IMG_UP + "' alt='livraison'/>"}</td><td class='gras'>${c.cible}</td><td>&nbsp;</td><td class="right">${numeral(c.nou).format("0[.]00a")} <img alt="nourritures" src="images/icone/icone_pomme.png" height="17"></td><td class="right">${numeral(c.mat).format("0[.]00a")} <img alt="materiaux" src="images/icone/icone_bois.png" height="17"></td><td>Retour le ${BoiteComptePlus.retour(c.exp)}</td></tr>`).join("") + "</table>";
+        return this.majLigne("Convoi", {actif : this._convoi.length > 0, libelle : this._convoi.length ? this._convoi[0].cible : "", debut : this._startConvoi, fin : this._convoi.length ? this._convoi[0].exp : 0,
+            rang : 5, titre, vide : "Aucun convoi"});
+    }
+    /**
+    * Met à jour les chasses si elles ne correspondent pas.
+    *
+    * @private
+    * @method majChasse
+    */
+    majChasse()
+    {
+        const total = this._chasse.reduce((somme, c) => somme + c.quantite, 0),
+            titre = "<table>" + this._chasse.map((c) => `<tr><td><span class="gras">${numeral(c.quantite).format()}</span> cm²</td><td>Retour le ${BoiteComptePlus.retour(c.exp)}</td></tr>`).join("") + "</table>";
+        return this.majLigne("Chasse", {actif : this._chasse.length > 0, libelle : numeral(total).format() + " cm²", debut : this._startChasse, fin : this._chasse.length ? this._chasse[0].exp : 0,
+            rang : 3, titre, vide : "Aucune chasse"});
+    }
 
     /**
      * Affiche les membres d'alliance dans la boîte ComptePlus
@@ -565,57 +298,41 @@ class BoiteComptePlus
     afficherMembresAlliance()
     {
         const membres = Alliance.chargerMembres();
-        const section = $("#sectionMembresAlliance");
-        
+        const section = $("#o_membresAlliance");
+
         if (Object.keys(membres).length === 0) {
             section.html(`
-                <button style="width:100%; font-size:12px; padding:5px;" onclick="location.href='http://${Utils.serveur}.fourmizzz.fr/alliance.php?Membres';">
-                    <div class='mini_icone_info'/> Membres Alliance<br>
+                <button class="o_membresMaj" data-o-href="alliance.php?Membres">
+                    <div class='mini_icone_info'></div> Membres Alliance<br>
                     <small>Mise à jour nécessaire...<br>Cliquez <b>ici</b></small>
                 </button>
-                <button style="width:100%; font-size:10px; padding:2px; margin-top:2px; background:#f0f0f0;" onclick="Alliance.mettreAJourDepuisPage();">
-                    🔄 Mettre à jour depuis cette page
+                <button class="o_membresMajIci" data-o-action="majMembresAlliance">
+                    Mettre à jour depuis cette page
                 </button>
             `);
             return this;
         }
 
         let html = `
-            <div style="width:95%; padding:5px;">
-            <button style='width:100%; background-color:rgb(54, 52, 52); color:white; height:24px; margin-top:7px; cursor: pointer; border-radius:4px;' onclick=\"location.href='http://"+serveur+".fourmizzz.fr/alliance.php?Membres';\">Membres de l'alliance</button>
-            <div style="max-height:200px; overflow-y:auto; border-radius:4px; padding:3px;">
+            <div class="o_membres">
+            <button class='o_membresTitre' data-o-href='alliance.php?Membres'>Membres de l'alliance</button>
+            <div class="o_membresListe">
         `;
 
-        // Couleurs d'état
-        const couleursEtat = {
-            "Actif": "#2EBF23",
-            "Inactif depuis 3 jours": "#FFA500", 
-            "Inactif depuis 10 jours": "#FF6B6B",
-            "Vacances": "#4ECDC4",
-            "Bannie": "#FF0000"
-        };
-
         $.each(membres, (pseudo, membre) => {
-            const couleurEtat = couleursEtat[membre.etat] || "#666";
-            const estJoueurActuel = pseudo === monProfil.pseudo;
-            const couleurTexte = estJoueurActuel ? "blue" : (membre.attaque ? "red" : "black");
-            
+            const classes = ["o_membre", BoiteComptePlus.CLASSES_ETAT[membre.etat] || "", pseudo === monProfil.pseudo ? "o_membreMoi" : "", membre.attaque ? "o_membreAttaque" : ""].filter((c) => c).join(" ");
             html += `
-                <button title="${pseudo}" 
-                        onclick="location.href='http://${Utils.serveur}.fourmizzz.fr/Membre.php?Pseudo=${pseudo}';" 
-                        style="border-radius:6px; border: 0px solid black; border-left: solid 6px ${couleurEtat}; font-size:10px; text-align:left; width:95%; cursor:pointer; margin-bottom:2px; ${estJoueurActuel ? "background-color: hsl(234, 83.00%, 67.60%);" : ""}">
-                    <span style="font-size:12px; font-weight:bold;">
-                        ${membre.colo || ""}${estJoueurActuel ? "<font color='blue'>" : ""}${pseudo.toUpperCase()}
-                        <span style="font-size:9px; float:right; text-align:right;">
-                            [T:${membre.technologie || "?"} | F:${membre.fourmiliere || "?"}]
+                <button title="${Utils.echapper(pseudo)}" data-o-href="Membre.php?Pseudo=${encodeURIComponent(pseudo)}" class="${classes}">
+                    <span class="o_membrePseudo">
+                        ${membre.colo ? "<span class='o_membreColo' title='Colonisé'></span> " : ""}${Utils.echapper(pseudo.toUpperCase())}
+                        <span class="o_membreTechno">
+                            [T:${Utils.echapper(Utils.texteDe(membre.technologie) || "?")} | F:${Utils.echapper(Utils.texteDe(membre.fourmiliere) || "?")}]
                         </span>
                     </span><br>
-                    <span style="float:right; text-align:right;">
-                        ${membre.defense ? "🛡️" : ""}${membre.attaque ? "⚔️" : ""}
-                    </span>
-                    ${membre.rang || ""}<br>
-                    <span style="font-weight:bolder; font-size:12px; color:${couleurTexte};">
-                        ${membre.terrain || "?"} cm²
+                    <span class="o_membreIcones">${membre.defense ? "<span class='o_membreDef'></span>" : ""}${membre.attaque ? "<span class='o_membreAtt'></span>" : ""}</span>
+                    ${Utils.echapper(Utils.texteDe(membre.rang))}<br>
+                    <span class="o_membreTerrain">
+                        ${Utils.echapper(Utils.texteDe(membre.terrain) || "?")} cm²
                     </span>
                 </button>
             `;
@@ -626,3 +343,23 @@ class BoiteComptePlus
         return this;
     }
 }
+BoiteComptePlus.CLES_SAUVEGARDE = ["ponte", "startPonte", "construction", "expConstruction", "startConstruction", "recherche", "expRecherche", "startRecherche", "attaque", "startAttaque", "convoi", "startConvoi", "chasse", "startChasse"];
+BoiteComptePlus.LISTES = ["ponte", "attaque", "convoi", "chasse"];
+// lignes du tableau : [infobulle, page, icône, suffixe des id, libellé initial] ; l'ordre fixe le rang utilisé par majLigne
+BoiteComptePlus.LIGNES = [
+    ["Aller sur Reine", "Reine.php", "mini_icone_ponte", "Unite", ""],
+    ["Aller sur Construction", "construction.php", "mini_icone_construction", "Construction", "Aucune construction"],
+    ["Aller sur Laboratoire", "laboratoire.php", "mini_icone_recherche", "Recherche", "Aucune recherche"],
+    ["Aller sur Ressource", "Ressources.php", "mini_icone_chasse", "Chasse", ""],
+    ["Aller sur Armée", "Armee.php", "mini_icone_attaque", "Attaque", ""],
+    ["Aller sur Convoi", "commerce.php", "mini_icone_convoi", "Convoi", ""]
+];
+// bordure des membres selon leur état
+BoiteComptePlus.CLASSES_ETAT = {"Actif" : "o_etatActif", "Inactif depuis 3 jours" : "o_etatInactif3", "Inactif depuis 10 jours" : "o_etatInactif10", "Vacances" : "o_etatVacances", "Bannie" : "o_etatBannie"};
+// accesseurs publics : boiteComptePlus.attaque, .startAttaque… lisent et écrivent _attaque, _startAttaque…
+for(const cle of BoiteComptePlus.CLES_SAUVEGARDE)
+    Object.defineProperty(BoiteComptePlus.prototype, cle, {
+        get(){return this["_" + cle];},
+        set(valeur){this["_" + cle] = valeur;},
+        configurable : true
+    });

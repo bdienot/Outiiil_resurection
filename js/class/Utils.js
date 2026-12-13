@@ -1,5 +1,6 @@
 /*
- * Util.js
+ * class/Utils.js
+ * Fonctions partagées : lecture des pages du jeu, nombres, durées, jetons de formulaire, navigation.
  * Hraesvelg
  **********************************************************************/
 
@@ -21,12 +22,202 @@ class Utils
     {
         return location.hostname.split(".")[0].toUpperCase();
     }
-    /**
-    *
-    */
     static get alliance()
     {
         return $("#tag_alliance").text();
+    }
+    /**
+    * Échappe un texte pour l'insérer dans du HTML.
+    */
+    static echapper(texte)
+    {
+        return String(texte == null ? "" : texte).replace(/[&<>"']/g, (c) => ({"&" : "&amp;", "<" : "&lt;", ">" : "&gt;", '"' : "&quot;", "'" : "&#39;"})[c]);
+    }
+    /**
+    * Texte brut d'un fragment HTML, analysé dans un document inerte (aucun script ni image chargé).
+    */
+    static texteDe(html)
+    {
+        if(html == null) return "";
+        if(typeof html !== "string") return String(html);
+        return new DOMParser().parseFromString(html, "text/html").body.textContent || "";
+    }
+    /**
+    * Valeur enregistrée en JSON dans un stockage du navigateur (localStorage par défaut).
+    * Renvoie `defaut` si la clé est absente ou si son contenu est illisible.
+    *
+    * @param {String} cle clé, voir STOCKAGE (data/constantes.js)
+    * @param {*} defaut
+    * @param {Storage} stockage localStorage ou sessionStorage
+    */
+    static lireStockage(cle, defaut = null, stockage = localStorage)
+    {
+        try{
+            return JSON.parse(stockage.getItem(cle)) ?? defaut;
+        }catch(erreur){
+            console.warn(`Outiiil : contenu illisible pour ${cle}.`, erreur);
+            return defaut;
+        }
+    }
+    /**
+    * Enregistre une valeur en JSON dans un stockage du navigateur (localStorage par défaut).
+    *
+    * @param {String} cle clé, voir STOCKAGE (data/constantes.js)
+    * @param {*} valeur
+    * @param {Storage} stockage localStorage ou sessionStorage
+    */
+    static ecrireStockage(cle, valeur, stockage = localStorage)
+    {
+        stockage.setItem(cle, JSON.stringify(valeur));
+    }
+    /**
+    * Analyse une page HTML dans un document inerte (aucun script exécuté, aucune image chargée)
+    * et renvoie un objet jQuery sur ce document.
+    */
+    static parseHtml(html)
+    {
+        return $(new DOMParser().parseFromString(String(html == null ? "" : html), "text/html"));
+    }
+    /**
+    * Jeton anti-rejeu d'un formulaire du jeu, tel que le jeu le fournit : "nom=valeur", ou null.
+    * id="t" désigne à la fois la table principale et le champ caché du jeton ; "#t" ne renvoie que la
+    * table (premier élément portant cet id) : on vise donc explicitement le dernier <input id="t">.
+    *
+    * @param {Object} page objet jQuery (page courante ou Utils.parseHtml)
+    */
+    static jetonFormulaire(page = $(document))
+    {
+        let input = page.find("input[id='t']").last();
+        if(!input.length) input = page.find("input[name='t']").last();
+        return input.length && input.attr("name") && input.attr("value") != null ? input.attr("name") + "=" + input.attr("value") : null;
+    }
+    /**
+    * Compte à rebours affiché dans l'élément id. Le temps restant est recalculé depuis l'heure de fin
+    * à chaque tic : un onglet en arrière-plan ou une mise en veille ne le font pas dériver.
+    * Un seul intervalle sert tous les comptes ; relancer un compte sur le même id remplace le précédent.
+    *
+    * @param {Number} secondes
+    * @param {String} id
+    * @param {Object} options format(reste), chaqueSeconde(reste), aZero()
+    */
+    static compteARebours(secondes, id, options = {})
+    {
+        Utils._comptes = Utils._comptes || new Map();
+        Utils._comptes.set(id, {fin : Date.now() + secondes * 1000, options, dejaFini : secondes <= 0});
+        Utils._majComptes();
+        if(!Utils._intervalleComptes && Utils._comptes.size)
+            Utils._intervalleComptes = setInterval(() => Utils._majComptes(), 1000);
+    }
+    /**
+    * @private
+    */
+    static _majComptes()
+    {
+        for(const [id, compte] of Utils._comptes){
+            const element = document.getElementById(id);
+            if(!element){
+                Utils._comptes.delete(id);
+                continue;
+            }
+            const reste = Math.max(0, Math.round((compte.fin - Date.now()) / 1000));
+            element.textContent = compte.options.format ? compte.options.format(reste) : Utils.intToTime(reste);
+            if(compte.options.chaqueSeconde) compte.options.chaqueSeconde(reste);
+            if(reste == 0){
+                Utils._comptes.delete(id);
+                if(!compte.dejaFini && compte.options.aZero) compte.options.aZero();
+            }
+        }
+        if(!Utils._comptes.size && Utils._intervalleComptes){
+            clearInterval(Utils._intervalleComptes);
+            Utils._intervalleComptes = null;
+        }
+    }
+    /**
+    * Neutralise un texte (ou toutes les chaînes d'un objet, clés comprises) en remplaçant les caractères
+    * dangereux en HTML par des équivalents typographiques. Idempotent : peut être appliqué à chaque chargement.
+    */
+    static neutraliser(valeur)
+    {
+        if(typeof valeur === "string")
+            return valeur.replace(/[<>"'`]/g, (c) => ({"<" : "‹", ">" : "›", '"' : "＂", "'" : "’", "`" : "ˋ"})[c]);
+        if(Array.isArray(valeur))
+            return valeur.map((v) => Utils.neutraliser(v));
+        if(valeur && typeof valeur === "object"){
+            const resultat = {};
+            for(const cle of Object.keys(valeur)) resultat[Utils.neutraliser(cle)] = Utils.neutraliser(valeur[cle]);
+            return resultat;
+        }
+        return valeur;
+    }
+    /**
+    * Empreinte courte (non cryptographique) d'un texte, pour détecter un changement.
+    */
+    static empreinte(texte)
+    {
+        let h = 0x811c9dc5;
+        for(let i = 0 ; i < texte.length ; i++){
+            h ^= texte.charCodeAt(i);
+            h = Math.imul(h, 0x01000193) >>> 0;
+        }
+        return h.toString(16);
+    }
+    /**
+    * Exécute des tâches (fonctions renvoyant une promesse) avec au plus "simultanees" en parallèle.
+    *
+    * @return {Promise<Array>} les résultats dans l'ordre des tâches (false pour une tâche en erreur).
+    */
+    static async executerParLots(taches, simultanees = 3)
+    {
+        const resultats = new Array(taches.length);
+        let suivante = 0;
+        const travailleur = async () => {
+            while(suivante < taches.length){
+                const indice = suivante++;
+                try{
+                    resultats[indice] = await taches[indice]();
+                }catch(erreur){
+                    resultats[indice] = false;
+                }
+            }
+        };
+        await Promise.all(Array.from({length : Math.min(simultanees, taches.length)}, travailleur));
+        return resultats;
+    }
+    /**
+    * Appelle callback({target : noeud}) pour chaque élément ajouté dans les éléments du sélecteur.
+    * Remplace l'évènement "DOMNodeInserted", supprimé de Chrome.
+    */
+    static surAjout(selecteur, callback)
+    {
+        $(selecteur).each((i, conteneur) => {
+            new MutationObserver((mutations) => {
+                for(const mutation of mutations)
+                    for(const noeud of mutation.addedNodes)
+                        if(noeud.nodeType == Node.ELEMENT_NODE && noeud.isConnected){
+                            try{
+                                callback({target : noeud, currentTarget : conteneur});
+                            }catch(erreur){
+                                console.warn("Outiiil :", erreur);
+                            }
+                        }
+            }).observe(conteneur, {childList : true, subtree : true});
+        });
+    }
+    /**
+    * Navigue vers une page du jeu comme le ferait un clic sur un lien.
+    * Fourmizzz complète les liens vers ses pages de données (Membre.php, alliance.php...) au moment du clic :
+    * on passe donc par un vrai lien plutôt que par location.href ou window.open.
+    */
+    static naviguer(url, nouvelOnglet = false)
+    {
+        const lien = document.createElement("a");
+        lien.href = url;
+        if(nouvelOnglet) lien.target = "_blank";
+        lien.style.display = "none";
+        document.body.appendChild(lien);
+        lien.dispatchEvent(new MouseEvent("mousedown", {bubbles : true}));
+        lien.click();
+        lien.remove();
     }
     /**
     * Renvoie si le joueur à du compte plus.
@@ -37,13 +228,13 @@ class Utils
     */
     static get comptePlus()
     {
-        return $("#menuComptePlus a.boutonStatJoueur").length && $("#menuComptePlus a.boutonStatJoueur").text() == "Stat" ? true : false;
+        return $("#menuComptePlus a.boutonStatJoueur").length && $("#menuComptePlus a.boutonStatJoueur").text() === "Stat" ? true : false;
     }
     /**
     * Renvoie le terrain du joueur en cm².
     *
     * @static
-    * @method tag
+    * @method terrain
     * @return {Integer} le de nombre de cm².
     */
     static get terrain()
@@ -84,27 +275,14 @@ class Utils
         return parseInt($("#nb_materiaux").text());
     }
     /**
-    * Calcul des quantités de ressources commandées - fdthierry
+    * Coût [nourriture, matériaux] du niveau suivant d'une évolution (indice de EVOLUTION) pour le joueur connecté - fdthierry
     */
     static calculQuantite(evo_commande)
     {
-        switch(true){
-            // cas Champi
-            case evo_commande == 0 :
-                return [0, COUT_CONSTUCTION[evo_commande] * Math.pow(1.85, monProfil.niveauConstruction[evo_commande])];
-            // cas construction
-            case evo_commande > 0 && evo_commande < 13 :
-                return [0, COUT_CONSTUCTION[evo_commande] * Math.pow(2, monProfil.niveauConstruction[evo_commande])];
-            // cas recherche
-            case evo_commande >= 13 && evo_commande < 23 :
-                return [COUT_RECHERCHE_POM[evo_commande - 13] * Math.pow(2, monProfil.niveauRecherche[evo_commande - 13]), COUT_RECHERCHE_BOI[evo_commande - 13] * Math.pow(2, monProfil.niveauRecherche[evo_commande - 13])];
-            default :
-                return [0, 0];
-        }
+        return Couts.evolutionSuivante(evo_commande, monProfil.niveauConstruction, monProfil.niveauRecherche);
     }
     /**
-    * Arrondit une quantité selon les seuils (fonction legacy)
-    * @deprecated Utiliser smartNombre() à la place
+    * Arrondit une quantité selon les seuils (bouton « arrondir » de la page commerce).
     */
     static arrondiQuantite(val)
     {
@@ -122,17 +300,17 @@ class Utils
     static analyserNombre(nombre)
     {
         if (typeof nombre === 'number') return nombre;
-        
+
         nombre = String(nombre).replace(',', '.');
         const RegExpToutSaufChiffre = new RegExp("[^0-9,/.]", "g");
-        
+
         const suffixe = new RegExp("[kmgt]", "gi");
         if (suffixe.test(nombre)) {
             const kilo = new RegExp("\\b([0-9]+)([.]*)([0-9]*)k\\b", "gi");
             const mega = new RegExp("\\b([0-9]+)([.]*)([0-9]*)m\\b", "gi");
             const giga = new RegExp("\\b([0-9]+)([.]*)([0-9]*)g\\b", "gi");
             const tera = new RegExp("\\b([0-9]+)([.]*)([0-9]*)t\\b", "gi");
-            
+
             if (kilo.test(nombre)) {
                 nombre = nombre.replace(RegExpToutSaufChiffre, '');
                 return 1000 * parseFloat(nombre);
@@ -150,402 +328,184 @@ class Utils
                 return 1000000000000 * parseFloat(nombre);
             }
         }
-        
+
         nombre = nombre.replace(RegExpToutSaufChiffre, '');
         return parseFloat(nombre) || 0;
     }
 
     /**
-    * Formate un nombre avec suffixes intelligents
-    * @param {Number} nombre - Le nombre à formater
-    * @param {Number} nombreMax - Seuil maximum (optionnel)
-    * @param {Boolean} useK - Utiliser le suffixe k (optionnel)
-    * @return {String} Le nombre formaté
+    * Formate un nombre entier en temps.
+    *
+    * @static
+    * @method intToTime
+    * @param {Integer} val
+    * @return {String} La chaine formatée.
     */
-    static smartNombre(nombre, nombreMax = 0, useK = false)
+    static intToTime(val)
     {
-        let verif = '';
-        nombre = parseInt(nombre);
-        nombreMax = parseInt(nombreMax);
-        
-        if (nombreMax > 0) {
-            if (nombre <= nombreMax) {
-                verif = "verificationOK";
-            } else {
-                verif = "verificationNonOK";
-            }
-        }
-        
-        let suffixe = '';
-        if (suffixe === '' && nombre >= 10000000000) { // 10 milliards
-            nombre = Math.round(nombre / 1000000000);
-            suffixe = 'G';
-        }
-        if (suffixe === '' && nombre >= 1000000000) { // 1 milliard
-            nombre = Math.round(nombre / 100000000) / 10;
-            suffixe = 'G';
-        }
-        if (suffixe === '' && nombre >= 10000000) { // 10 millions
-            nombre = Math.round(nombre / 1000000);
-            suffixe = 'M';
-        }
-        if (suffixe === '' && nombre >= 1000000) { // 1 million
-            nombre = Math.round(nombre / 100000) / 10;
-            suffixe = 'M';
-        }
-        if (useK && suffixe === '' && nombre >= 10000) {
-            nombre = Math.round(nombre / 1000);
-            suffixe = 'k';
-        }
-        if (useK && suffixe === '' && nombre >= 1000) {
-            nombre = Math.round(nombre / 100) / 10;
-            suffixe = 'k';
-        }
-        if (suffixe === '') {
-            nombre = nombre.nombreFormate(0);
-        }
-
-        if (verif === '') {
-            return (nombre + suffixe);
-        } else {
-            return '<span class="' + verif + '">' + (nombre + suffixe) + '</span>';
-        }
-    }
-	/**
-	* Formate un nombre entier en temps.
-    *
-    * @static
-	* @method intToTime
-	* @param {Integer} val
-	* @return {String} La chaine formatée.
-	*/
-	static intToTime(val)
-	{
         return val ? moment.duration(val, 's').format("Y[A ]d[J ]h[h ]m[m ]s[s]").split(" ").filter((elt) => {return parseInt(elt);}).join(" ") : "0 sec";
-	}
-
-	/**
-	* Analyse et parse un texte de durée complexe
-	* @param {String} texte - Le texte contenant la durée
-	* @return {Number} Le nombre de secondes
-	*/
-	static analyserTemps(texte)
-	{
-		const RegExpToutSaufChiffre = new RegExp("[^0-9,/.]", "g");
-		
-		const mini_temps1 = new RegExp("([0-9]+)s", "gi");
-		const mini_temps2 = new RegExp("([0-9]+)m", "gi");
-		const mini_temps3 = new RegExp("([0-9]+)h", "gi");
-		const mini_temps4 = new RegExp("([0-9]+)j", "gi");
-		const mini_temps5 = new RegExp("([0-9]+)d", "gi");
-		
-		texte = texte.replace(mini_temps1, "$1 Secondes");
-		texte = texte.replace(mini_temps2, "$1 Minutes");
-		texte = texte.replace(mini_temps3, "$1 Heures");
-		texte = texte.replace(mini_temps4, "$1 Jours");
-		texte = texte.replace(mini_temps5, "$1 Jours");
-
-		const temps1 = new RegExp("(\\bs\\b)|(Sec)|(Secondes?)|(Young dwarves)", "gi");
-		const temps2 = new RegExp("(\\bm\\b)|(Min)|(Minutes?)", "gi");
-		const temps3 = new RegExp("(\\bh\\b)|(Heures?)|(Hours?)", "gi");
-		const temps4 = new RegExp("(\\bj\\b)|(\\bd\\b)|(Jours?)|(Days?)", "gi");
-		const unite = [temps1, temps2, temps3, temps4];
-
-		const quantiteUnite = [0, 0, 0, 0, 0];
-
-		for (let i = 0; i < unite.length; i++) {
-			texte = texte.replace(unite[i], "{separateur}unite" + (i + 1) + "{separateur}");
-		}
-
-		const texteSplit = texte.split("{separateur}");
-		if (texteSplit.length === 1) {
-			const temps_secondes = parseInt(texteSplit[0]);
-			return (temps_secondes > 0) ? temps_secondes : 0;
-		}
-
-		// On regarde si il y a des chiffres dans le premier split
-		const decalage = (texteSplit[0].replace(RegExpToutSaufChiffre, '').length > 0) ? -1 : 1;
-
-		for (let i = 0; i < texteSplit.length; i++) {
-			for (let j = unite.length; j > 0; j--) {
-				if (texteSplit[i].indexOf("unite" + j) >= 0) {
-					if (texteSplit[i + decalage].indexOf('\t') < 0) {
-						let temp = parseFloat(texteSplit[i + decalage].replace(RegExpToutSaufChiffre, ''));
-						if (isNaN(temp)) temp = 0;
-						quantiteUnite[j] += temp;
-					} else {
-						const splitQuantite = texteSplit[i + decalage].split('\t');
-						for (let k = 0; k < splitQuantite.length; k++) {
-							let temp = parseFloat(splitQuantite[k].replace(RegExpToutSaufChiffre, ''), 10);
-							if (isNaN(temp)) temp = 0;
-							quantiteUnite[j] += temp;
-						}
-					}
-					break;
-				}
-			}
-		}
-
-		const temps_secondes = parseInt(quantiteUnite[1] + 60 * quantiteUnite[2] + 3600 * quantiteUnite[3] + 3600 * 24 * quantiteUnite[4]);
-		return (temps_secondes < 0) ? 0 : parseInt(temps_secondes);
-	}
-
-	/**
-	* Formate une durée avec suffixes intelligents
-	* @param {Number} nombre_seconde - Le nombre de secondes
-	* @param {Number} nb_unite - Nombre d'unités à afficher
-	* @param {String} langue - Langue (fr_FR par défaut)
-	* @return {String} La durée formatée
-	*/
-	static smartDuree(nombre_seconde, nb_unite = 2, langue = 'fr_FR')
-	{
-		const nomMenu = {
-			'fr_FR': {
-				'mini_jour': 'J',
-				'mini_heure': 'h',
-				'mini_minute': 'm',
-				'mini_seconde': 's'
-			},
-			'en_US.utf8': {
-				'mini_jour': 'D',
-				'mini_heure': 'h',
-				'mini_minute': 'm',
-				'mini_seconde': 's'
-			}
-		};
-
-		const menu = nomMenu[langue] || nomMenu['fr_FR'];
-		
-		let jours = Math.floor(nombre_seconde / 86400);
-		let temp = nombre_seconde - jours * 86400;
-		let heures = Math.floor(temp / 3600);
-		let minutes = Math.floor(((temp / 3600) - Math.floor(temp / 3600)) * 60);
-		let secondes = temp - ((Math.floor(temp / 60)) * 60);
-		let message = "";
-		let flag = 0;
-
-		if (flag < nb_unite && jours >= 1) {
-			if (heures === 23 && minutes > 30) {
-				jours++;
-				heures = 0;
-			}
-			flag++;
-			message += jours + menu['mini_jour'] + ' ';
-		}
-
-		if (flag < nb_unite && heures >= 1) {
-			if (minutes === 59 && secondes > 30) {
-				heures++;
-				minutes = 0;
-			}
-			flag++;
-			message += heures + menu['mini_heure'] + ' ';
-		} else {
-			if (flag === 1) flag++;
-		}
-
-		if (flag < nb_unite && minutes >= 1) {
-			if (secondes > 59.5) {
-				minutes++;
-				secondes = 0;
-			}
-			flag++;
-			message += minutes + menu['mini_minute'] + ' ';
-		} else {
-			if (flag >= 1) flag++;
-		}
-
-		if (flag < nb_unite) {
-			if (secondes >= 1) {
-				let ceil_seconde = Math.ceil(secondes);
-				ceil_seconde = String(ceil_seconde);
-				if (ceil_seconde.length === 1 && flag > 0) {
-					ceil_seconde = '0' + ceil_seconde;
-				}
-				flag++;
-				message += ceil_seconde + menu['mini_seconde'];
-			} else {
-				if (flag > 0) {
-					message += '00' + menu['mini_seconde'];
-				}
-			}
-		}
-		
-		if (flag === 0) {
-			flag++;
-			if (secondes > 0.05) {
-				message += Math.ceil(secondes * 100) / 100 + menu['mini_seconde'];
-			} else {
-				message += Math.ceil(secondes * 10000) / 10000 + menu['mini_seconde'];
-			}
-		}
-		
-		return message;
-	}
+    }
     /**
-	* Convertit une chaine de caractere en entier.
+    * Convertit une chaine de caractere en entier.
     *
     * @static
-	* @method timeToInt
-	* @param {String} val
-	* @return {Integer} le nombre de seconde correspondant la chaine.
-	*/
-	static timeToInt(val)
-	{
-		let regexp = new RegExp("((\\d+)J ?)?\s*((\\d+)h ?)?\s*((\\d+)m ?)?\s*((\\d+)s)?\s*", "i"), duree = 0, sec, minute, heure, jour;
-		if(sec = val.replace(regexp, "$8"))
-			duree += ~~sec;
-		if(minute = val.replace(regexp, "$6"))
-			duree += (~~minute * 60);
-		if(heure = val.replace(regexp, "$4"))
-			duree += (~~heure * 3600);
-		if(jour = val.replace(regexp, "$2"))
-			duree += (~~jour * 86400);
-		return duree;
-	}
+    * @method timeToInt
+    * @param {String} val
+    * @return {Integer} le nombre de seconde correspondant la chaine.
+    */
+    static timeToInt(val)
+    {
+        let regexp = /((\d+)J ?)?\s*((\d+)h ?)?\s*((\d+)m ?)?\s*((\d+)s)?\s*/i, duree = 0, sec, minute, heure, jour;
+        if(sec = val.replace(regexp, "$8"))
+            duree += ~~sec;
+        if(minute = val.replace(regexp, "$6"))
+            duree += (~~minute * 60);
+        if(heure = val.replace(regexp, "$4"))
+            duree += (~~heure * 3600);
+        if(jour = val.replace(regexp, "$2"))
+            duree += (~~jour * 86400);
+        return duree;
+    }
     /**
-	* Arrondie un temps à la minute.
+    * Secondes restantes d'une évolution ou d'un mouvement du jeu : le texte de la ligne contient
+    * « (secondes, ...) », par exemple dans le compte à rebours d'une construction ou d'une attaque.
     *
     * @static
-	* @method roundMinute
-	* @param {Object} temps
-	* @return {Object} temps à arrondi a la minute supérieur.
-	*/
-	static roundMinute(temps)
-	{
+    * @method secondesRestantes
+    * @param {Object|String} elt élément (DOM ou jQuery) ou texte de la ligne
+    * @return {Integer} secondes (NaN si la ligne n'en contient pas)
+    */
+    static secondesRestantes(elt)
+    {
+        return parseInt(String(typeof elt === "string" ? elt : $(elt).text()).split(",")[0].split("(")[1]);
+    }
+    /**
+    * Nombre de mouvements en cours lus dans le texte d'une page du jeu : attaques et renforts
+    * (« - Vous allez attaquer », « - Des renforts arrivent ») ou chasses (« - Vos chasseuses vont conquérir »).
+    *
+    * @static
+    * @method mouvementsEnCours
+    * @param {String} type "attaque" ou "chasse"
+    * @param {String} texte texte de la page (ou de la boîte qui liste les mouvements)
+    * @return {Integer}
+    */
+    static mouvementsEnCours(type, texte)
+    {
+        const motif = type === "chasse" ? /- Vos chasseuses vont conquérir/g : /- Vous allez attaquer|- Des renforts arrivent/g;
+        return String(texte || "").split(motif).length - 1;
+    }
+    /**
+    * Places d'attaque ou de chasse restantes : niveau de vitesse d'attaque (ou de chasse) + 1, moins les mouvements en cours.
+    *
+    * @static
+    * @method placesRestantes
+    * @param {String} type "attaque" ou "chasse"
+    * @param {String} texte texte de la page (ou de la boîte qui liste les mouvements)
+    * @return {Integer}
+    */
+    static placesRestantes(type, texte)
+    {
+        return monProfil.niveauRecherche[type === "chasse" ? RECH.VITESSE_CHASSE : RECH.VITESSE_ATTAQUE] + 1 - Utils.mouvementsEnCours(type, texte);
+    }
+    /**
+    * Arrondie un temps à la minute.
+    *
+    * @static
+    * @method roundMinute
+    * @param {Object} temps
+    * @return {Object} temps à arrondi a la minute supérieur.
+    */
+    static roundMinute(temps)
+    {
         return moment().add(temps, 's').add(1, "minute").startOf("minute");
-	}
-	/**
-	* Decremente un chrono dynamique toutes les secondes.
-	*
-    * @static
-	* @method decreaseTime
-	* @param {Integer} time
-	* @param {String} id
-	* @return L'affichage du contenue de l'id est decrementé d'une seconde.
-	*/
-	static decreaseTime(time, id)
-	{
-		$("#" + id).text(this.intToTime(time));
-		if(time > 0)
-			setTimeout(() => {Utils.decreaseTime(time - 1, id);}, 1000);
-	}
-
-	/**
-	* Compte à rebours intelligent avec formatage optimisé
-	* @param {Number} zetime - Temps restant en secondes
-	* @param {String} nom_id - ID de l'élément à mettre à jour
-	* @param {String} langue - Langue (fr_FR par défaut)
-	*/
-	static resteTemps(zetime, nom_id, langue = 'fr_FR')
-	{
-		if (zetime > 0) {
-			const message = this.smartDuree(zetime, 2, langue);
-			$('#' + nom_id).html(message);
-			const restant = zetime - 1;
-			if (zetime < 3600) { // On décompte que si les secondes apparaissent
-				setTimeout(() => {
-					Utils.resteTemps(restant, nom_id, langue);
-				}, 1000);
-			}
-		} else {
-			const menu = {
-				'fr_FR': { 'mini_seconde': 's' },
-				'en_US.utf8': { 'mini_seconde': 's' }
-			};
-			$('#' + nom_id).html("0" + (menu[langue] || menu['fr_FR'])['mini_seconde']);
-		}
-	}
+    }
     /**
-	* Incremente un chrono dynamique toutes les secondes.
-	*
+    * Decremente un chrono dynamique toutes les secondes.
+    *
     * @static
-	* @method incrementTime
-	* @param {Integer} time
-	* @param {String} id
+    * @method decreaseTime
+    * @param {Integer} time
+    * @param {String} id
+    * @return L'affichage du contenue de l'id est decrementé d'une seconde.
+    */
+    static decreaseTime(time, id)
+    {
+        // délègue au compte à rebours commun : un seul intervalle, recalculé depuis l'heure de fin
+        // (ne dérive pas en arrière-plan) et un seul compte par élément même si on le relance
+        Utils.compteARebours(time, id);
+    }
+    /**
+    * Incremente un chrono dynamique toutes les secondes.
+    *
+    * @static
+    * @method incrementTime
+    * @param {Integer} time
+    * @param {String} id
     * @param {String} idRound
-	* @return L'affichage du contenue de l'id est incrementé d'une seconde.
-	*/
-	static incrementTime(time, id, idRound = "")
-	{
+    * @return L'affichage du contenue de l'id est incrementé d'une seconde.
+    */
+    static incrementTime(time, id, idRound = "")
+    {
         let retour = moment().add(time, 's');
-		$("#" + id).text(retour.format("D MMM à HH[h]mm[m]ss[s]"));
+        $("#" + id).text(retour.format("D MMM à HH[h]mm[m]ss[s]"));
         if(idRound && retour.seconds() % 60 == 0) $("#" + idRound).text(Utils.roundMinute(time).format("D MMM à HH[h]mm"));
-		setTimeout(() => {Utils.incrementTime(time, id, idRound);}, 1000);
-	}
-	/**
-	* Réduit la taille d'une chaine de caractére qui représente une durée.
-	*
+        setTimeout(() => {Utils.incrementTime(time, id, idRound);}, 1000);
+    }
+    /**
+    * Réduit la taille d'une chaine de caractére qui représente une durée.
+    *
     * @static
-	* @method shortcutTime
-	* @param {String} time
-	* @return {String} La chaine coupée.
-	*/
-	static shortcutTime(time)
-	{
-		let tmp = this.intToTime(time).split(" ");
-		if(tmp.length > 4)
-			return tmp.splice(0, tmp.length - 3).join(" ");
-		else if(tmp.length > 3)
-			return tmp.splice(0, tmp.length - 2).join(" ");
-		else if(tmp.length > 2)
-			return tmp.splice(0, tmp.length - 1).join(" ");
-		else
-			return tmp.join(" ");
-	}
-	/**
-	* Extrait les paramétres d'une URL.
-	*
+    * @method shortcutTime
+    * @param {String} time
+    * @return {String} La chaine coupée.
+    */
+    static shortcutTime(time)
+    {
+        let tmp = this.intToTime(time).split(" ");
+        if(tmp.length > 4)
+            return tmp.splice(0, tmp.length - 3).join(" ");
+        else if(tmp.length > 3)
+            return tmp.splice(0, tmp.length - 2).join(" ");
+        else if(tmp.length > 2)
+            return tmp.splice(0, tmp.length - 1).join(" ");
+        else
+            return tmp.join(" ");
+    }
+    /**
+    * Extrait les paramétres d'une URL.
+    *
     * @static
-	* @method extractUrlParams
-	* @return {Array} La liste associatives des paramétres.
-	*/
-	static extractUrlParams()
-	{
-		let f = new Array(), t = location.search.substring(1).split('&');
-		if(t != ''){
+    * @method extractUrlParams
+    * @return {Array} La liste associatives des paramétres.
+    */
+    static extractUrlParams()
+    {
+        let f = new Array(), t = location.search.substring(1).split('&');
+        if(t != ''){
             for(let elt of t){
                 let x = elt.split('=');
-				f["" + x[0]] = "" + x[1];
+                f["" + x[0]] = "" + x[1];
             }
-		}
-		return f;
-	}
-    /**
-    *
-    */
+        }
+        return f;
+    }
     static extraitRecherche(data, joueur = true, alliance = true)
     {
         let element = new Array(), cptJ = alliance ? 3 : 6, cptA = joueur ? 3 : 6;
-        // si la recherche renvoi ne renvoi qu'un resultat on tombe sur un profil de joueur
-        if($(data).find("h2").length){
-            let pseudo = $(data).find("h2").text();
-            element.push({value : pseudo, value_avec_html : pseudo, url : "Membre.php?Pseudo=" + pseudo});
-        }else{
-            $(data).find(".simulateur:eq(0) tr").each((i, elt) => {
-                // les joueurs et les alli ont 6 cellules
-                if($(elt).find("td").length == 6){
-                    let cellule = $(elt).find("td:eq(1) a"), lien = cellule.attr("href"), nom = cellule.text();
-                    // c'est un joueur si on trouve un lien de profil cellule 2
-                    if(joueur && lien.includes("Membre.php") && cptJ){
-                        element.push({value : nom, value_avec_html : nom, url : "Membre.php?Pseudo=" + nom});
-                        cptJ--;
-                    }
-                    // c'est une alliance
-                    if(alliance && lien.includes("classementAlliance.php") && cptA){
-                        let tag = $(elt).find("td:eq(0)").text();
-                        element.push({value : nom, value_avec_html : `<span style="white-space:nowrap;"><strong>${tag}</strong> ${nom}</span>`, tag : tag, url : "classementAlliance.php?alliance=" + tag});
-                        cptA--;
-                    }
-                }
-            });
-        }
+        // résultat de ApiFourmizzz.rechercher (export public de l'API) ; toute autre donnée est ignorée
+        if(!data || !data.api) return element;
+        if(joueur)
+            for(const j of data.joueurs.slice(0, cptJ))
+                element.push({value : j.pseudo, value_avec_html : Utils.echapper(j.pseudo), url : "Membre.php?Pseudo=" + encodeURIComponent(j.pseudo)});
+        if(alliance)
+            for(const a of data.alliances.slice(0, cptA))
+                element.push({value : a.name, value_avec_html : `<span class="o_nowrap"><strong>${Utils.echapper(a.tag)}</strong> ${Utils.echapper(a.name)}</span>`, tag : a.tag, url : "classementAlliance.php?alliance=" + encodeURIComponent(a.tag)});
         return element;
     }
 
     /**
      * Formate une date ISO en format français avec nom du jour court
-     * 
+     *
      * @static
      * @method formaterDateFrancaise
      * @param {String} dateISO - Date au format ISO (ex: "2025-10-09T21:54+01:00")
@@ -555,12 +515,12 @@ class Utils
     {
         try {
             const date = moment(dateISO);
-            
+
             // Vérifier que la date est valide
             if (!date.isValid()) {
                 return "Date invalide";
             }
-            
+
             // Formater avec moment.js en français
             return date.format("ddd D MMM YYYY HH:mm");
         } catch (error) {
@@ -570,106 +530,52 @@ class Utils
     }
 
     /**
-     * Analyse un texte d'armée et extrait les quantités d'unités
-     * @param {String} texte - Le texte contenant l'armée
-     * @return {Array} Tableau des quantités d'unités (index 0 vide, 1-14 pour les unités)
-     */
-    static analyserArmee(texte)
+    * Options communes des tableaux DataTables d'Outiiil (sans pagination ni ligne d'information,
+    * boutons colonnes / copie / CSV / Excel, textes en français).
+    *
+    * @static
+    * @method optionsDataTable
+    * @param {String} aucunResultat texte affiché quand le filtre ne trouve rien
+    * @param {Object} options options propres au tableau (columnDefs, order, stripeClasses...), prioritaires
+    * @return {Object} options à passer à DataTable()
+    */
+    static optionsDataTable(aucunResultat, options = {})
     {
-        const RegExpToutSaufChiffre = new RegExp("[^0-9]", "g");
-        
-        // Patterns pour chaque type d'unité (ordre important)
-        const unite1 = new RegExp("(\\bgs\\b)|(Goules? Sauvages?)|(\\bjsn\\b)|(Jeunes? Soldates? Naines?)|(Young dwarf)|(Young dwarves)", "gi");
-        const unite2 = new RegExp("(\\bg\\b)|(Goules?)|(\\bsn\\b)|(Soldates? Naines?)|(Dwarf)|(Dwarves)", "gi");
-        const unite3 = new RegExp("(\\bcd?g\\b)|(Chefs? des Goules?)|(\\bne\\b)|(Naines? d')|(Naines? d')|(Top dwarf)|(Top dwarves)", "gi");
-        const unite4 = new RegExp("(\\bmer?\\b)|(Mercenaires?)|(\\bjs\\b)|(Jeunes? Soldates?)|(Young soldiers?)", "gi");
-        const unite5 = new RegExp("(\\bpil?\\b)|(Pillards?)|(\\bs\\b)|(Soldates?)|(Soldiers?)", "gi");
-        const unite6 = new RegExp("(\\pro?\\b)|(Protectrons?)|(\\bc\\b)|(Concierges?)|(doorkeepers?)", "gi");
-        const unite14 = new RegExp("(\\bce\\b)|(Concierges? d')|(Concierges? d')|(Top doorkeepers?)", "gi");
-        const unite7 = new RegExp("(\\bmut?\\b)|(Mutants?)|(\\ba\\b)|(Artilleuses?)|(Fire ants?)", "gi");
-        const unite8 = new RegExp("(\\bsm\\b)|(\\bsmut?\\b)|(Supers? Mutants?)|(\\bae\\b)|(Artilleuses? d')|(Artilleuses? d')|(Top fire ants?)", "gi");
-        const unite9 = new RegExp("(\\bcom?\\b)|(Commandos?)|(\\bse\\b)|(Soldates? d')|(Soldates? d')|(Top soldiers?)", "gi");
-        const unite10 = new RegExp("(\\bnu?\\b)|(Nucleotrons?)|(\\bta\\b)|(\\btk\\b)|(Tanks?)", "gi");
-        const unite13 = new RegExp("(\\btae\\b)|(\\btke\\b)|(Tanks? d')|(Tanks? d')|(Top tanks?)", "gi");
-        const unite11 = new RegExp("(\\bche?\\b)|(Chevaliers?)(\\btu\\b)|(Tueuses?)|(Killers?)", "gi");
-        const unite12 = new RegExp("(\\bpa?\\b)|(Paladins?)|(\\btue\\b)|(Tueuses? d'?)|(Tueuses? d'?)|(Top killers?)", "gi");
-        
-        const unite = [unite1, unite2, unite3, unite4, unite5, unite6, unite7, unite8, unite9, unite10, unite11, unite12, unite13, unite14];
-        
-        // Patterns à exclure
-        const interdit = new RegExp("(Vos raiders.*secondes?)|(Vos chasseuses.*secondes?)|(Vous allez attaquer.*secondes?)|(inflige.*\\.)|(Arriv.*[0-9]{2}h[0-9]{2})|(\\(s\\))", "gi");
-        
-        // Patterns pour les suffixes
-        const kilo = new RegExp("([0-9]+)k\\b|(kilos?)", "gi");
-        const mega = new RegExp("([0-9]+)m\\b|(megas?)", "gi");
-        const giga = new RegExp("([0-9]+)g\\b|(gigas?)", "gi");
-        const tera = new RegExp("([0-9]+)t\\b|(teras?)", "gi");
-        
-        // Ordre de traitement (important pour éviter les conflits)
-        const ordre = [0, 2, 1, 3, 8, 4, 13, 5, 7, 6, 12, 9, 11, 10];
-        
-        const quantiteUnite = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; // Index 0 vide
-        
-        // Nettoyer le texte
-        texte = texte.replace(interdit, "");
-        
-        // Remplacer les unités par des marqueurs
-        for (let i = 0; i < unite.length; i++) {
-            texte = texte.replace(unite[ordre[i]], "{separateur}unite" + (ordre[i] + 1) + "{separateur}");
-        }
-        
-        // Remplacer les suffixes
-        texte = texte.replace(kilo, "$1 000");
-        texte = texte.replace(mega, "$1 000 000");
-        texte = texte.replace(giga, "$1 000 000 000");
-        texte = texte.replace(tera, "$1 000 000 000 000");
-        
-        const texteSplit = texte.split("{separateur}");
-        
-        // Déterminer le décalage
-        const decalage = (texteSplit[0].replace(RegExpToutSaufChiffre, '').length > 0) ? -1 : 1;
-        
-        // Extraire les quantités
-        for (let i = 0; i < texteSplit.length; i++) {
-            for (let j = unite.length; j > 0; j--) {
-                if (texteSplit[i].indexOf("unite" + j) >= 0) {
-                    if (texteSplit[i + decalage].indexOf('\t') < 0) {
-                        let temp = parseInt(texteSplit[i + decalage].replace(RegExpToutSaufChiffre, ''));
-                        if (isNaN(temp)) temp = 0;
-                        quantiteUnite[j] += temp;
-                    } else {
-                        const splitQuantite = texteSplit[i + decalage].split('\t');
-                        for (let k = 0; k < splitQuantite.length; k++) {
-                            let temp = parseInt(splitQuantite[k].replace(RegExpToutSaufChiffre, ''), 10);
-                            if (isNaN(temp)) temp = 0;
-                            quantiteUnite[j] += temp;
-                        }
-                    }
-                    break;
-                }
-            }
-        }
-        
-        return quantiteUnite;
+        return {
+            bInfo : false,
+            bPaginate : false,
+            bAutoWidth : false,
+            dom : "Bfrti",
+            buttons : ["colvis", "copyHtml5", "csvHtml5", "excelHtml5"],
+            order : [],
+            responsive : true,
+            language : {
+                zeroRecords : aucunResultat,
+                infoEmpty : "Aucun enregistrement",
+                infoFiltered : "(Filtré par _MAX_ enregistrements)",
+                search : "Rechercher : ",
+                buttons : {colvis : "Colonne"}
+            },
+            ...options
+        };
     }
-
     /**
-     * Détecte si l'appareil est tactile
-     * @return {Boolean} True si l'appareil est tactile
-     */
-    static isTouchDevice()
+    * Flèches « précédent » / « suivant » des listes d'émoticônes du jeu (chat, messagerie) :
+    * remplace leur onclick par un gestionnaire qui fait tourner les listes en boucle.
+    *
+    * @static
+    * @method flechesSmiley
+    * @param {String|Integer} id suffixe des éléments du jeu (0 pour le formulaire principal)
+    */
+    static flechesSmiley(id)
     {
-        if (navigator.userAgent.match('Windows Phone') || navigator.userAgent.match('DS')) {
-            return true;
-        } else {
-            if (('ontouchstart' in window) || window.DocumentTouch && document instanceof DocumentTouch) {
-                return true;
-            } else {
-                return false;
-            }
-        }
+        const listes = "#tousLesSmiley" + id + " > div", afficher = (sens) => {
+            const visible = $(listes + ":visible").hide(), voisine = sens < 0 ? visible.prev() : visible.next();
+            (voisine.length ? voisine : $(listes)[sens < 0 ? "last" : "first"]()).show();
+        };
+        $("#smileyPrecedent" + id).html(`<img title='Précédent' class='cursor' src='images/bouton/fleche-champs-gauche.gif'/>`).removeAttr("onclick").click(() => afficher(-1));
+        $("#smileySuivant" + id).html(`<img title='Suivant' class='cursor' src='images/bouton/fleche-champs-droite.gif'/>`).removeAttr("onclick").click(() => afficher(1));
     }
-
     /**
      * Gère l'ouverture/fermeture d'un menu avec délais
      * @param {String} id - ID du menu
@@ -680,7 +586,7 @@ class Utils
         if ($('.boutonActif').length > 0) {
             Utils.ouvrirMenu(id);
         } else {
-            setTimeout(() => {
+            Utils._timeoutOuvrir = setTimeout(() => {
                 Utils.ouvrirMenu(id);
             }, delai);
         }
@@ -721,126 +627,4 @@ class Utils
         $('#menu' + id).removeClass('menuActif');
         $('#bouton' + id).removeClass('boutonActif');
     }
-
-    /**
-     * Affiche/masque un élément (spoiler)
-     * @param {String} id - ID de l'élément
-     */
-    static spoilerId(id)
-    {
-        if ($('#' + id).css('display') === 'none') {
-            if ($('#' + id).get(0).tagName.toLowerCase() === 'tr') {
-                $('#' + id).css('display', 'table-row');
-            } else {
-                if ($('#' + id).get(0).tagName.toLowerCase() === 'span') {
-                    $('#' + id).css('display', 'inline');
-                } else {
-                    $('#' + id).css('display', 'block');
-                }
-            }
-        } else {
-            $('#' + id).css('display', 'none');
-        }
-    }
-
-    /**
-     * Supprime les espaces d'une chaîne
-     * @param {String} valeur - La chaîne à nettoyer
-     * @return {String} La chaîne sans espaces
-     */
-    static supprEspace(valeur)
-    {
-        const reg = new RegExp("( )", "g");
-        return valeur.replace(reg, '');
-    }
-
-    /**
-     * Définit un cookie
-     * @param {String} nom - Nom du cookie
-     * @param {String} valeur - Valeur du cookie
-     * @param {Number} jours - Nombre de jours avant expiration
-     */
-    static setCookie(nom, valeur, jours)
-    {
-        const expDate = new Date();
-        expDate.setTime(expDate.getTime() + (jours * 24 * 3600 * 1000));
-        document.cookie = nom + "=" + escape(valeur) + ";expires=" + expDate.toGMTString();
-    }
-
-    /**
-     * Supprime un cookie
-     * @param {String} nom - Nom du cookie à supprimer
-     */
-    static deleteCookie(nom)
-    {
-        Utils.setCookie(nom, "", -1);
-    }
-
-    /**
-     * Récupère la valeur d'un cookie
-     * @param {String} nom - Nom du cookie
-     * @return {String} Valeur du cookie ou chaîne vide
-     */
-    static getCookie(nom)
-    {
-        const deb = document.cookie.indexOf(nom + "=");
-        if (deb >= 0) {
-            const deb2 = deb + nom.length + 1;
-            let fin = document.cookie.indexOf(";", deb2);
-            if (fin < 0) fin = document.cookie.length;
-            return unescape(document.cookie.substring(deb2, fin));
-        }
-        return "";
-    }
 }
-
-/**
- * Extension du prototype Number pour le formatage des nombres
- * Ajoute la méthode nombreFormate() pour formater les nombres avec séparateurs
- */
-Number.prototype.nombreFormate = function(decimales, signe, separateurMilliers) {
-    const _sNombre = String(this);
-    let i, _sRetour = "", _sDecimales = "";
-    
-    if (decimales === undefined) decimales = 2;
-    if (signe === undefined) signe = '';
-    if (separateurMilliers === undefined) separateurMilliers = ' ';
-    
-    function separeMilliers(sNombre) {
-        let sRetour = "";
-        while (sNombre.length % 3 !== 0) {
-            sNombre = "0" + sNombre;
-        }
-        for (i = 0; i < sNombre.length; i += 3) {
-            if (i === sNombre.length - 1) separateurMilliers = '';
-            sRetour += sNombre.substr(i, 3) + separateurMilliers;
-        }
-        while (sRetour.substr(0, 1) === "0") {
-            sRetour = sRetour.substr(1);
-        }
-        return sRetour.substr(0, sRetour.lastIndexOf(separateurMilliers));
-    }
-    
-    if (_sNombre === "0") {
-        _sRetour = "0";
-    } else {
-        if (_sNombre.indexOf('.') === -1) {
-            for (i = 0; i < decimales; i++) {
-                _sDecimales += "0";
-            }
-            _sRetour = separeMilliers(_sNombre) + signe + _sDecimales;
-        } else {
-            const sDecimalesTmp = (_sNombre.substr(_sNombre.indexOf('.') + 1));
-            if (sDecimalesTmp.length > decimales) {
-                const nDecimalesManquantes = sDecimalesTmp.length - decimales;
-                let nDiv = 1;
-                for (i = 0; i < nDecimalesManquantes; i++) {
-                    nDiv *= 10;
-                }
-                _sDecimales = Math.round(Number(sDecimalesTmp) / nDiv);
-            }
-            _sRetour = separeMilliers(_sNombre.substr(0, _sNombre.indexOf('.'))) + String(signe) + _sDecimales;
-        }
-    }
-    return _sRetour;
-};
