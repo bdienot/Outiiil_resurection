@@ -10,14 +10,11 @@ const VERSION = chrome.runtime.getManifest().version;
 var monProfil = null;
 // Nouveautés présentées une fois après une mise à jour (version du manifeste)
 const NOUVEAUTES = [
-    "Outils d'attaque : analyse de sonde (force nécessaire, tenue de la réplique)",
-    "Outils d'attaque : multi-flood sur 3 cibles, pré-rempli dans la page d'attaque du jeu",
-    "Temps de trajet : « Lancer à » pour intercepter un ennemi, estimation de sa vitesse d'attaque",
-    "Outils pour Chasseur : simulateur de Calystène, onglet « Par pertes » et bestiaire",
-    "Construction : onglet « Coûts » avec les courbes par niveau",
-    "Reine : unités en garnison, en chasse, en attaque",
-    "Carte : mode « Mon alliance » avec filtres, chaîne entre voisins et export PNG",
-    "Lanceurs de chasses et de flood : confirmation, 2 s entre deux envois, arrêt au premier refus"
+    "Synthèse de la fourmilière : uniquement des valeurs réelles (« ? » si l'infobulle du terrain manque), niveaux et position à jour",
+    "Historique TDC et synthèse aux couleurs du thème ; boutons du chat aussi",
+    "Ponte : un double clic n'envoie plus deux pontes",
+    "Lanceur de chasses : jeton du formulaire relu à chaque envoi",
+    "Nombreuses corrections et code réorganisé pour être plus simple à lire et à faire évoluer"
 ];
 
 // une erreur dans un module ne doit pas empêcher les autres de s'afficher

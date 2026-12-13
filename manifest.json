@@ -1,7 +1,7 @@
 {
     "manifest_version" : 3,
     "name" : "Outiiil",
-    "version" : "2.3.0",
+    "version" : "2.4.0",
     "description" : "Extension pour www.fourmizzz.fr.",
     "icons" : {"48" : "images/icons/gear_48.png", "96" : "images/icons/gear_96.png", "128" : "images/icons/gear_128.png"},
     "action" : {"default_icon" : "images/icons/gear_48.png"},

@@ -1,7 +1,7 @@
 # Outiiil - Extension pour Fourmizzz
 
 Fork d'Outiiil (extension Chrome pour [Fourmizzz](https://www.fourmizzz.fr)) rendu compatible avec les versions
-actuelles de Chrome (Manifest V3) et enrichi de nouvelles fonctionnalités. Version actuelle : **2.3.0**.
+actuelles de Chrome (Manifest V3) et enrichi de nouvelles fonctionnalités. Version actuelle : **2.4.0**.
 
 ## Installation ##
 
